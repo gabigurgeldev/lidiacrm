@@ -154,7 +154,7 @@ services:
       # só o PISO para quando a busca falhar. O WAHA usa o maior entre ele e o
       # embutido, então um piso velho nunca rebaixa nada. `auto-web` nativo só existe
       # a partir da 2026.8.1 — por isso o script, enquanto a imagem for 2026.7.2.
-      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-2.3000.1056685290}
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-2.3000.1056722174}
       # Script de busca (sem cifrão de propósito: o compose interpolaria). Imprime
       # 2.3000.<client_revision> ou sai 1 sem imprimir nada.
       WAHA_WA_VERSION_JS: |
