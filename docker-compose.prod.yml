@@ -175,6 +175,16 @@ services:
     # o WhatsApp do cliente troca de motor. Bumpar faz parte do release.
     image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
     restart: unless-stopped
+    # Antes de subir o WAHA, descobre a versão ATUAL do WhatsApp Web e a exporta
+    # em WAHA_NOWEB_WA_VERSION (ver o bloco dessa variável abaixo). O override
+    # troca só o CMD — o entrypoint da imagem (tini) fica — e termina no
+    # /entrypoint.sh original. Busca que falha não derruba nada: vale o piso.
+    command:
+      - sh
+      - -c
+      - |
+        V=$$(node -e "$$WAHA_WA_VERSION_JS") && export WAHA_NOWEB_WA_VERSION="$$V" && echo "[wa-version] WhatsApp Web atual: $$V" || echo "[wa-version] busca falhou, usando o piso $$WAHA_NOWEB_WA_VERSION"
+        exec /entrypoint.sh
     environment:
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este
       # hash. Sem o prefixo ele compara literal → o app (que manda o plaintext) toma 401.
@@ -226,6 +236,35 @@ services:
       # Reconectar. True retoma as que já existiam — não reloga, não pede QR.
       # Default do WAHA é False.
       WHATSAPP_RESTART_ALL_SESSIONS: "${WHATSAPP_RESTART_ALL_SESSIONS:-True}"
+      # Versão do WhatsApp Web que o NOWEB anuncia no handshake.
+      #
+      # A imagem traz uma versão EMBUTIDA, congelada no dia do build. Quando o
+      # WhatsApp passa a recusá-la, TODA sessão entra em loop STARTING -> FAILED e
+      # nenhum QR é emitido — nem para número novo —, e Reconectar/forçar logout não
+      # adianta (devlikeapro/waha#2191). Medido numa VPS real em 2026-11-30 ~23:56
+      # UTC: as 15 sessões caíram juntas com `latest-2026.7.2`; com a versão atual
+      # anunciada, 11 voltaram para WORKING sem reescanear.
+      #
+      # O `command:` acima busca a versão viva em web.whatsapp.com/sw.js a cada start
+      # (script da doc do WAHA, engines/noweb) e exporta por cima deste valor — este é
+      # só o PISO para quando a busca falhar. O WAHA usa o MAIOR entre ele e o
+      # embutido, então um piso velho nunca rebaixa nada, e imagem que não conhece a
+      # variável (anterior à 2026.7.2) simplesmente a ignora.
+      #
+      # Por que no compose e não bumpando a imagem: o install.sh grava WAHA_IMAGE no
+      # `.env` do cliente, e o compose nunca alcança quem já instalou por esse
+      # caminho. O `command:` alcança qualquer imagem. E o `auto-web` nativo do WAHA
+      # só existe a partir da 2026.8.1.
+      #
+      # Se o WhatsApp voltar a recusar: reiniciar o WAHA busca a versão de novo.
+      WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-2.3000.1056685290}
+      # Script da busca. Sem cifrão de propósito: o compose interpolaria. Imprime
+      # 2.3000.<client_revision> ou sai 1 sem imprimir nada.
+      WAHA_WA_VERSION_JS: |
+        fetch('https://web.whatsapp.com/sw.js', { headers: { 'sec-fetch-site': 'none', 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' }, signal: AbortSignal.timeout(15000) })
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+          .then((t) => { const m = t.match(/\\?"client_revision\\?":\s*(\d+)/); if (!m) throw new Error('client_revision ausente'); console.log('2.3000.' + m[1]); })
+          .catch((e) => { console.error('[wa-version] ' + e.message); process.exit(1); });
     volumes:
       - waha-data:/app/.sessions          # sessões pareadas (QR) — perder = re-parear
       - waha-media:/app/.media

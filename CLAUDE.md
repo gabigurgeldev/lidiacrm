@@ -116,6 +116,7 @@ DeskcommCRM é um sistema operacional de vendas open source com agentes de IA na
   `tests/unit/opt-out-deteccao.test.ts`. **Espanhol ainda NÃO é coberto** (`baja`, `salir`,
   `no quiero recibir`) — ver PR #275.
 - Mídia: subir pro Supabase Storage primeiro, passar URL ao WAHA (não inline base64)
+- **Versão do WhatsApp Web é buscada a cada start do WAHA, nunca confiada à imagem.** A versão embutida envelhece, e quando o WhatsApp a recusa TODA sessão entra em loop STARTING → FAILED sem emitir QR (2026-11-30: 15 sessões de uma vez; Reconectar não resolve). O `command:` do `waha` no compose exporta `WAHA_NOWEB_WA_VERSION`; o valor no `environment` é só piso. Sintoma de "QR não aparece para ninguém" → reinicie o WAHA antes de investigar a conta
 - Multi-device: assinar `message.any` (não só `message`); tratar `fromMe=true` sem duplicar
 - Grupos: SKIP CRM binding se `chatId.endsWith('@g.us')`. Sender é `p.author`, não `p.from`
 - Cron `recover-stuck-messages` (`app/api/v1/cron/recover-stuck-messages/route.ts`, agendado no `scheduler` do `docker-compose.prod.yml`): marca `status='sending'` há >5min como `failed` **e abre aviso na Central** (`agent_inbox_items` kind `message_send_stuck`). Não toca em `queued`: esse estado tem dono (o agent-engine reagenda por `SEND_QUEUED_RETRY_MS`), e falhá-lo perderia mensagem que ia sair. Não reenvia — envio em dobro é pior que não-envio
