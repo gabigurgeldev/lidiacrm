@@ -214,6 +214,13 @@ export APP_IMAGE="${IMG_APP}:${VERSAO_ALVO}"
 export WORKER_IMAGE="${IMG_WORKER}:${VERSAO_ALVO}"
 export SCHEDULER_IMAGE="${IMG_SCHEDULER}:${VERSAO_ALVO}"
 gravar_imagens .env "$VERSAO_ALVO"
+# O WAHA gravado pelo kit acompanha o kit (ver `atualizar_waha_do_kit`): sem
+# isto o `dc pull` abaixo puxaria a imagem antiga do .env para sempre.
+TROCA_WAHA="$(atualizar_waha_do_kit .env)"
+if [ -n "$TROCA_WAHA" ]; then
+  c_grn "✓ transporte do WhatsApp atualizado: ${TROCA_WAHA}"
+  export WAHA_IMAGE="$WAHA_IMAGEM_DO_KIT"
+fi
 
 # `dc pull` falha se alguma das três imagens ainda não existir no registro — o
 # que acontece numa instalação atualizando para a primeira versão publicada

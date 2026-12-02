@@ -89,7 +89,11 @@ describe("parseChatId separa desconhecido de grupo", () => {
   it("sufixo que não conhecemos NÃO é grupo", async () => {
     // O WhatsApp já usa os dois em produção; nenhum é grupo.
     expect(parseChatId("11111111111@newsletter").kind).toBe("unknown");
-    expect(parseChatId("status@broadcast").kind).toBe("unknown");
+    // `status@broadcast` tem tipo próprio desde o WAHA 2026.11.1 (ver o bloco
+    // "Status é descarte esperado" abaixo) — continua não sendo grupo.
+    expect(parseChatId("status@broadcast").kind).toBe("status");
+    // Só o endereço exato: outra lista de transmissão segue desconhecida.
+    expect(parseChatId("123456@broadcast").kind).toBe("unknown");
     // E o caso que originou o #108: string vazia não é grupo, é ausência de dado.
     expect(parseChatId("").kind).toBe("unknown");
   });
@@ -137,6 +141,50 @@ describe("o chat não reconhecido deixa rastro", () => {
       (c) => c.fn === "emit_event" && c.args.p_event_type === "whatsapp.chat_id_not_recognized",
     );
     expect(avisos).toHaveLength(0);
+  });
+});
+
+describe("Status é descarte esperado", () => {
+  // O WAHA 2026.11.1 passou a confirmar o `<status>` que o WhatsApp manda solto
+  // e a entregá-lo como mensagem de `status@broadcast`. Conta com muitos
+  // contatos recebe centenas por dia. Tratar isso como "formato desconhecido"
+  // emitiria um alerta de anomalia por Status — e o alerta que existe para dizer
+  // "o WhatsApp mudou de formato" deixaria de significar alguma coisa.
+  const avisos = (rpcs: Duplo["rpcs"]) =>
+    rpcs.filter((c) => c.fn === "emit_event" && c.args.p_event_type === "whatsapp.chat_id_not_recognized");
+
+  it("Status de contato não vira mensagem, contato nem alerta", async () => {
+    const { admin, rpcs, messages } = bancoDeMentira();
+
+    await dispatchWahaEvent(admin as never, SESSION as never, inbound("status@broadcast"), "req-1");
+
+    expect(avisos(rpcs), "Status virou alerta de formato desconhecido").toHaveLength(0);
+    expect(messages).toHaveLength(0);
+    expect(rpcs.filter((c) => c.fn === "fn_upsert_wa_contact")).toHaveLength(0);
+  });
+
+  it("Status postado pelo próprio número (eco do celular) também é descartado em silêncio", async () => {
+    const { admin, rpcs, messages } = bancoDeMentira();
+    const payload: WahaPayload = {
+      id: "true_status@broadcast_3EB0DEF",
+      from: "5511999999999@c.us",
+      to: "status@broadcast",
+      fromMe: true,
+      body: "promoção",
+    };
+
+    await dispatchWahaEvent(admin as never, SESSION as never, { event: "message.any", session: "default", payload }, "req-1");
+
+    expect(avisos(rpcs)).toHaveLength(0);
+    expect(messages).toHaveLength(0);
+  });
+
+  it("controle: formato realmente desconhecido continua emitindo o alerta", async () => {
+    const { admin, rpcs } = bancoDeMentira();
+
+    await dispatchWahaEvent(admin as never, SESSION as never, inbound("123456@broadcast"), "req-1");
+
+    expect(avisos(rpcs)).toHaveLength(1);
   });
 });
 

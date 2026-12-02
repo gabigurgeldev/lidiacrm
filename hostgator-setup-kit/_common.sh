@@ -640,6 +640,33 @@ set_env_var() {
   mv "$tmp" "$envfile"
 }
 
+# ── WAHA: a imagem que o KIT gravou anda com o kit ───────────────────────────
+# O install.sh grava WAHA_IMAGE no .env, e o .env vence o default do compose —
+# então subir a tag no compose nunca alcançava quem já tinha instalado. Isso
+# deixou de ser cosmético em 2026-12: a 2026.7.2 não confirma o `<status>` que o
+# WhatsApp passou a mandar com os Status dos contatos, a sessão cai a cada 50
+# min, e em conta com muitos contatos a fila de entrada TRAVA (WORKING, envia,
+# não recebe nada). A correção é imagem nova (waha#2346).
+#
+# Regrava SÓ o que o próprio kit escreveu em alguma versão. Quem pôs outra
+# imagem de propósito (waha-plus, uma tag que testou) é dono da escolha e não é
+# tocado — a lista é fechada e explícita, não "qualquer devlikeapro/waha".
+WAHA_IMAGEM_DO_KIT="devlikeapro/waha:latest-2026.11.1"
+WAHA_IMAGENS_ANTIGAS_DO_KIT="devlikeapro/waha devlikeapro/waha:latest devlikeapro/waha:latest-2026.7.2"
+
+atualizar_waha_do_kit() {  # atualizar_waha_do_kit <arquivo .env>  → imprime a troca, se houve
+  local envfile="$1" atual antiga
+  [ -f "$envfile" ] || return 0
+  atual="$(valor_do_env "$envfile" WAHA_IMAGE)"
+  for antiga in $WAHA_IMAGENS_ANTIGAS_DO_KIT; do
+    if [ "$atual" = "$antiga" ]; then
+      set_env_var "$envfile" WAHA_IMAGE "$WAHA_IMAGEM_DO_KIT"
+      printf '%s -> %s\n' "$atual" "$WAHA_IMAGEM_DO_KIT"
+      return 0
+    fi
+  done
+}
+
 # Resolve o UUID de um usuário pelo e-mail (admin API do Supabase).
 owner_id_by_email() {
   local email="$1"

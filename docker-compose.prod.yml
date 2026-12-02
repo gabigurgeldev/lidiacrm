@@ -170,10 +170,18 @@ services:
     # Tag PINADA: `devlikeapro/waha` sem tag é `:latest`, e o `dc pull` do
     # update.sh entregava ao cliente qualquer versão que o upstream tivesse
     # publicado — inclusive uma nunca testada por nós, no meio de uma
-    # atualização. `latest-2026.7.2` é o mesmo digest de `latest` hoje
-    # (65e593e30bb7…), então o pin não muda um bit; muda quem escolhe quando
-    # o WhatsApp do cliente troca de motor. Bumpar faz parte do release.
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # atualização. Bumpar faz parte do release — e o literal mora também em
+    # `WAHA_IMAGEM_DO_KIT` (hostgator-setup-kit/_common.sh), que é o que o
+    # install grava e o update.sh regrava em quem já instalou; um teste confere
+    # que os dois dizem o mesmo.
+    #
+    # 2026.11.1, e não mais 2026.7.2: o motor da 2026.7.2 não confirmava o
+    # `<status>` que o WhatsApp passou a mandar com os Status dos contatos. Sem
+    # confirmação, a sessão cai a cada 50 min cravados (`Stream Errored (ack)`)
+    # e, em conta com muitos contatos, a fila de entrada TRAVA atrás deles:
+    # WORKING, envia, não recebe nada. Medido numa VPS real em 2026-12-01/02, com
+    # dois aparelhos seguidos. Correção oficial na 2026.11.1 (waha#2346).
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
     restart: unless-stopped
     # Antes de subir o WAHA, descobre a versão ATUAL do WhatsApp Web e a exporta
     # em WAHA_NOWEB_WA_VERSION (ver o bloco dessa variável abaixo). O override

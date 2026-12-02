@@ -18,7 +18,7 @@ import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/arch
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { conferirContratoWaha, lerRoteamentoWaha } from "@/lib/waha/envelope";
-import { dispatchWahaEvent } from "@/lib/waha/ingest";
+import { dispatchWahaEvent, FalhaTransitoriaDoIngest } from "@/lib/waha/ingest";
 import { authenticateWahaWebhook } from "@/lib/waha/webhook-auth";
 
 export const dynamic = "force-dynamic";
@@ -174,6 +174,13 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   try {
     await dispatchWahaEvent(admin, session, contrato.envelope, requestId);
   } catch (err) {
+    // Falha do banco ao GRAVAR a mensagem: 503 para o WAHA reentregar (política
+    // exponencial do compose). Com 200 ele riscava o evento e a mensagem do
+    // cliente sumia — ver `FalhaTransitoriaDoIngest` em lib/waha/ingest.ts.
+    if (err instanceof FalhaTransitoriaDoIngest) {
+      logger.warn("waha.webhook: gravação falhou, pedindo reentrega", { requestId, erro: err.message });
+      return fail("upstream_unavailable", "falha temporária ao gravar; reenvie", 503, { requestId });
+    }
     console.error("[waha.webhook] handler failed", err);
   }
 
