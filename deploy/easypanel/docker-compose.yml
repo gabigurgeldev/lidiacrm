@@ -105,7 +105,16 @@ services:
 
   waha:
     mem_limit: 1280m
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # 2026.11.1, e não mais 2026.7.2: o motor da 2026.7.2 (Baileys 7.0.0-rc14)
+    # não confirmava o `<status>` que o WhatsApp passou a mandar solto com os
+    # Status dos contatos. Sem confirmação, o WhatsApp derruba a sessão a cada
+    # 50 min cravados (`Stream Errored (ack)`, ack class=status) e reentrega o
+    # mesmo Status na volta; em conta com muitos contatos a fila de entrada trava
+    # atrás deles — sessão WORKING que envia e NÃO RECEBE nada (SEI, 2026-12-01 e
+    # 02, dois aparelhos seguidos). Correção oficial na 2026.11.1 (waha#2346,
+    # Baileys#2858). Medido na imagem antes de trocar: `ws.on('CB:status')`
+    # presente, patch de botões abaixo aplica limpo, /entrypoint.sh igual.
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
     restart: unless-stopped
     # Botões nativos (quick_reply, cta_url, cta_call, cta_copy) em conta
     # conectada por QR Code: o WhatsApp só desenha quando a mensagem sai com
@@ -153,7 +162,7 @@ services:
       # (script da doc do WAHA, engines/noweb) e exporta por cima deste valor; este é
       # só o PISO para quando a busca falhar. O WAHA usa o maior entre ele e o
       # embutido, então um piso velho nunca rebaixa nada. `auto-web` nativo só existe
-      # a partir da 2026.8.1 — por isso o script, enquanto a imagem for 2026.7.2.
+      # a partir da 2026.8.1; o script fica por funcionar em qualquer imagem.
       WAHA_NOWEB_WA_VERSION: ${WAHA_NOWEB_WA_VERSION:-2.3000.1056722174}
       # Script de busca (sem cifrão de propósito: o compose interpolaria). Imprime
       # 2.3000.<client_revision> ou sai 1 sem imprimir nada.
