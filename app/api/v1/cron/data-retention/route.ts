@@ -61,6 +61,7 @@ import {
   RETENCAO_ESPELHO_AGENDA_DIAS_PISO,
   RETENCAO_FILA_DIAS_PADRAO,
   RETENCAO_FILA_DIAS_PISO,
+  RETENCAO_EVENT_LOG_DIAS_PADRAO,
   RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO,
   RETENCAO_INTEGRACOES_API_DIAS_PADRAO,
   interpretarRetencao,
@@ -98,6 +99,8 @@ export interface ResultadoDaRetencao {
   integracoes_api_apagadas: number;
   /** Histórico da assistente de suporte vencido: mensagens + conversas vazias (migration 0251). */
   historico_agente_apagado: number;
+  /** Eventos terminais vencidos e `pending` abandonados do event_log (migration 0257). */
+  event_log_apagado: number;
   /** O espelho da agenda conectada — cache com prazo (migration 0187). */
   espelho_apagado: number;
   lotes_espelho: number;
@@ -112,14 +115,14 @@ export interface ResultadoDaRetencao {
 /** Só a superfície que este cron usa — o teste injeta uma implementação. */
 export interface PodaDb {
   rpc(
-    nome: "fn_podar_fila_de_jobs" | "fn_expurgar_auditoria_vencida" | "fn_expurgar_espelho_da_agenda" | "fn_expurgar_nonces_de_oauth" | "fn_expurgar_integracoes_api" | "fn_expurgar_historico_do_agente",
+    nome: "fn_podar_fila_de_jobs" | "fn_expurgar_auditoria_vencida" | "fn_expurgar_espelho_da_agenda" | "fn_expurgar_nonces_de_oauth" | "fn_expurgar_integracoes_api" | "fn_expurgar_historico_do_agente" | "fn_podar_event_log",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
 }
 
 async function drenar(
   db: PodaDb,
-  nome: "fn_podar_fila_de_jobs" | "fn_expurgar_auditoria_vencida" | "fn_expurgar_espelho_da_agenda" | "fn_expurgar_nonces_de_oauth" | "fn_expurgar_integracoes_api" | "fn_expurgar_historico_do_agente",
+  nome: "fn_podar_fila_de_jobs" | "fn_expurgar_auditoria_vencida" | "fn_expurgar_espelho_da_agenda" | "fn_expurgar_nonces_de_oauth" | "fn_expurgar_integracoes_api" | "fn_expurgar_historico_do_agente" | "fn_podar_event_log",
   dias: number,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
@@ -182,6 +185,10 @@ export async function podarHistorico(
   const integracoes = await drenar(db, "fn_expurgar_integracoes_api", RETENCAO_INTEGRACOES_API_DIAS_PADRAO);
   // Sem knob, pela mesma razão: padrão e piso no corpo da função.
   const historicoAgente = await drenar(db, "fn_expurgar_historico_do_agente", RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO);
+  // Sétima: o event_log. Sem ela, evento de tipo sem consumidor ficava
+  // `pending` para sempre e os terminais nunca saíam — a tabela mais escrita do
+  // banco crescia sem teto. Padrão e piso no corpo da função.
+  const eventLog = await drenar(db, "fn_podar_event_log", RETENCAO_EVENT_LOG_DIAS_PADRAO);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -190,6 +197,7 @@ export async function podarHistorico(
     nonces_apagados: nonces.apagadas,
     integracoes_api_apagadas: integracoes.apagadas,
     historico_agente_apagado: historicoAgente.apagadas,
+    event_log_apagado: eventLog.apagadas,
     lotes_fila: jobs.lotes,
     lotes_auditoria: linhas.lotes,
     lotes_espelho: eventos.lotes,
@@ -225,7 +233,9 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     // A quinta (migration 0225), pela mesma razão das quatro acima.
     resultado.integracoes_api_apagadas > 0 ||
     // A sexta (migration 0251): histórico da assistente de suporte.
-    resultado.historico_agente_apagado > 0
+    resultado.historico_agente_apagado > 0 ||
+    // A sétima (migration 0257): event_log.
+    resultado.event_log_apagado > 0
   );
 }
 

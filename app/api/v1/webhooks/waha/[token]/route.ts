@@ -20,6 +20,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { conferirContratoWaha, lerRoteamentoWaha } from "@/lib/waha/envelope";
 import { dispatchWahaEvent, FalhaTransitoriaDoIngest } from "@/lib/waha/ingest";
 import { authenticateWahaWebhook } from "@/lib/waha/webhook-auth";
+import { segredoDaSessao } from "@/lib/waha/segredo-da-sessao";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -104,15 +105,13 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
 
   // Autenticação fail-closed — regras e o porquê em lib/waha/webhook-auth.ts.
   const sigHeader = req.headers.get("x-webhook-hmac") ?? req.headers.get("X-Webhook-Hmac");
-  let sessionSecret: string | null = null;
-  try {
-    const dec = await admin.rpc("fn_decrypt_oauth", {
-      ciphertext: session.webhook_secret_encrypted,
-    });
-    if (!dec.error && typeof dec.data === "string") sessionSecret = dec.data;
-  } catch {
-    sessionSecret = null;
-  }
+  // Decifrado uma vez a cada 5 min por sessão (inclusive a falha) — ver
+  // lib/waha/segredo-da-sessao.ts.
+  const sessionSecret = await segredoDaSessao(
+    admin,
+    session.id,
+    session.webhook_secret_encrypted as string | null,
+  );
 
   const auth = authenticateWahaWebhook({ rawBody, signatureHeader: sigHeader, sessionSecret });
   if (!auth.ok) {
