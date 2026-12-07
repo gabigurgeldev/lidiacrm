@@ -57,10 +57,19 @@ export interface ModeloResolvido {
  * Sem binding, devolve exatamente o que `resolveLanguageModel` devolvia: este
  * módulo não muda o comportamento de quem não configurou nada.
  */
+export interface OpcoesDoPonto {
+  /**
+   * Classificação curta (sentimento, resposta seca): pede ao provedor que o
+   * modelo NÃO raciocine antes de responder. Ver `fetchSemRaciocinio`.
+   */
+  semRaciocinio?: boolean;
+}
+
 export async function resolverModeloDoPonto(
   purpose: string,
   organizationId: string,
   padrao: ModelId,
+  opcoes: OpcoesDoPonto = {},
 ): Promise<ModeloResolvido | null> {
   const binding = await lerBinding(purpose, organizationId);
 
@@ -84,7 +93,7 @@ export async function resolverModeloDoPonto(
     return model === null ? null : { model, modelId: String(padrao), origem: "padrao" };
   }
 
-  const model = instanciar(binding.provider, chave.apiKey, binding.model_id, binding.base_url);
+  const model = instanciar(binding.provider, chave.apiKey, binding.model_id, binding.base_url, opcoes);
   if (model === null) {
     logger.warn("[gateway-binding] provider do binding é desconhecido — usando o padrão", {
       organization_id: organizationId,
@@ -239,6 +248,31 @@ async function decifrarChave(
 }
 
 /**
+ * Desliga o raciocínio do modelo na OpenRouter (`reasoning: { enabled: false }`).
+ *
+ * Modelo que "pensa" antes de responder gasta o teto de saída raciocinando:
+ * medido com `qwen/qwen3.7-flash` e teto de 256, os 256 tokens iam para
+ * raciocínio e a resposta voltava VAZIA — "No object generated: the model did
+ * not return a response", em 100% das classificações de sentimento de uma
+ * organização (221 em 2 dias). Com o raciocínio desligado, a mesma chamada
+ * responde em 26 tokens. `reasoningEffort` do provider da OpenAI não resolve:
+ * com "minimal" e "none" o modelo seguia raciocinando.
+ *
+ * Vale para as duas APIs que o provider usa (`/responses` e
+ * `/chat/completions`); corpo que não é JSON segue intocado.
+ */
+export const fetchSemRaciocinio: typeof fetch = async (url, init) => {
+  if (typeof init?.body !== "string") return fetch(url, init);
+  let corpo: Record<string, unknown>;
+  try {
+    corpo = JSON.parse(init.body) as Record<string, unknown>;
+  } catch {
+    return fetch(url, init);
+  }
+  return fetch(url, { ...init, body: JSON.stringify({ ...corpo, reasoning: { enabled: false } }) });
+};
+
+/**
  * Instancia o provider. Espelha `createDefaultRegistry` do agent-engine — e a
  * duplicação é consciente e temporária: unificar exige que estes workers falem
  * `pg.Pool`, que é a dívida registrada no handoff. Provider desconhecido
@@ -250,6 +284,7 @@ function instanciar(
   apiKey: string,
   modelId: string,
   baseUrl: string | null,
+  opcoes: OpcoesDoPonto = {},
 ): LanguageModel | null {
   switch (provider) {
     case "anthropic":
@@ -266,9 +301,11 @@ function instanciar(
       // ela, quem escolhesse o classificador PELO PAINEL cairia no mesmo buraco
       // que o padrão caiu: id inexistente lá, resposta que não parseia, e um
       // erro que não aponta para lugar nenhum.
-      return createOpenAI({ apiKey, baseURL: baseUrl ?? OPENROUTER_BASE_URL })(
-        idNaOpenRouter(modelId),
-      );
+      return createOpenAI({
+        apiKey,
+        baseURL: baseUrl ?? OPENROUTER_BASE_URL,
+        ...(opcoes.semRaciocinio ? { fetch: fetchSemRaciocinio } : {}),
+      })(idNaOpenRouter(modelId));
     default:
       return null;
   }

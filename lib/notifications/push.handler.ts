@@ -107,14 +107,51 @@ async function enviarParaUsuario(
   return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "ok", detail: `sent:${sent}` };
 }
 
+/**
+ * Notificação de transferência mais velha que isto não sai. O evento
+ * `conversation.transferred` era emitido e ninguém o consumia — havia milhares
+ * parados em `pending` quando este handler passou a escutá-lo. Sem a trava, o
+ * primeiro tick depois do deploy mandaria ao celular de cada atendente todas as
+ * transferências de meses atrás.
+ */
+export const IDADE_MAXIMA_DA_TRANSFERENCIA_MS = 10 * 60 * 1000;
+
+async function handleTransferencia(row: EventRow, agora: number): Promise<HandlerResult> {
+  const criadoEm = row.created_at ? new Date(row.created_at).getTime() : agora;
+  if (agora - criadoEm > IDADE_MAXIMA_DA_TRANSFERENCIA_MS) {
+    return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "skipped", detail: "evento_velho" };
+  }
+  const destino = typeof row.payload.assigned_to_user_id === "string" ? row.payload.assigned_to_user_id : null;
+  const quem = typeof row.payload.transferred_by === "string" ? row.payload.transferred_by : null;
+  // Transferir para si mesmo não é aviso para ninguém.
+  if (destino && destino === quem) {
+    return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "skipped", detail: "para_si_mesmo" };
+  }
+  const conversationId = typeof row.entity_id === "string" ? row.entity_id : null;
+  return enviarParaUsuario(row.organization_id, destino, {
+    title: "Conversa transferida para você",
+    body: "Abra o Inbox para continuar o atendimento.",
+    tag: conversationId ? `transfer:${conversationId}` : "transfer",
+    href: conversationId ? `/app/inbox/${conversationId}` : "/app/inbox",
+  });
+}
+
 export const webPushInboundHandler: EventHandler = {
   key: WEB_PUSH_INBOUND_KEY,
-  events: ["message.received", "lead.assigned", "lead.won", "lead.lost", "user.mentioned"],
+  events: [
+    "message.received",
+    "lead.assigned",
+    "lead.won",
+    "lead.lost",
+    "user.mentioned",
+    "conversation.transferred",
+  ],
   async handle(row): Promise<HandlerResult> {
     if (!vapidPronto()) {
       return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "skipped", detail: "vapid_ausente" };
     }
     if (row.event_type === "message.received") return handleInbound(row);
+    if (row.event_type === "conversation.transferred") return handleTransferencia(row, Date.now());
 
     if (row.event_type === "user.mentioned") {
       const toUserId = typeof row.payload.to_user_id === "string" ? row.payload.to_user_id : null;

@@ -77,10 +77,14 @@ export async function processSentiment(event: EventRow): Promise<SentimentResult
     // oferecia "Medir o clima da conversa", aceitava a escolha e dizia
     // "salvo" — e este worker seguia usando o modelo padrão. Botão que não
     // controla nada é pior que botão ausente: gasta a confiança de quem clicou.
+    // Sem raciocínio: classificar humor não precisa pensar, e o modelo que
+    // pensa gastava todo o teto de saída antes de responder (ver
+    // `fetchSemRaciocinio`).
     const resolvido = await resolverModeloDoPonto(
       "sentiment_classify",
       event.organization_id,
       SENTIMENT_MODEL,
+      { semRaciocinio: true },
     );
     if (!resolvido) {
       return { skipped: true, reason: "ai_gateway_key_missing" };
