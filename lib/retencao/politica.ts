@@ -112,7 +112,7 @@ export const RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO = 90;
 export const RETENCAO_HISTORICO_AGENTE_DIAS_PISO = 30;
 
 /**
- * Trechos de versões ANTIGAS do material (migration 0255).
+ * Trechos de versões ANTIGAS do material (migration 0257).
  *
  * Cada reindexação cria uma versão nova e deixava os trechos da anterior para
  * sempre — o material de uma loja crescia a cada sincronização, na mesma cota de

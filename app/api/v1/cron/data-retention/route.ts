@@ -99,7 +99,7 @@ export interface ResultadoDaRetencao {
   integracoes_api_apagadas: number;
   /** Histórico da assistente de suporte vencido: mensagens + conversas vazias (migration 0251). */
   historico_agente_apagado: number;
-  /** Trechos de versões antigas do material (migration 0255). */
+  /** Trechos de versões antigas do material (migration 0257). */
   versoes_do_material_apagadas: number;
   /** O espelho da agenda conectada — cache com prazo (migration 0187). */
   espelho_apagado: number;
@@ -185,7 +185,7 @@ export async function podarHistorico(
   const integracoes = await drenar(db, "fn_expurgar_integracoes_api", RETENCAO_INTEGRACOES_API_DIAS_PADRAO);
   // Sem knob, pela mesma razão: padrão e piso no corpo da função.
   const historicoAgente = await drenar(db, "fn_expurgar_historico_do_agente", RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO);
-  // Sétima (0255): trechos de versões antigas do material. Sem knob.
+  // Sétima (0257): trechos de versões antigas do material. Sem knob.
   const versoesDoMaterial = await drenar(db, "fn_expurgar_versoes_do_material", RETENCAO_VERSOES_DO_MATERIAL_DIAS_PADRAO);
 
   return {
@@ -232,7 +232,7 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     resultado.integracoes_api_apagadas > 0 ||
     // A sexta (migration 0251): histórico da assistente de suporte.
     resultado.historico_agente_apagado > 0 ||
-    // A sétima (migration 0255): trechos de versões antigas do material.
+    // A sétima (migration 0257): trechos de versões antigas do material.
     resultado.versoes_do_material_apagadas > 0
   );
 }

@@ -53,11 +53,55 @@ interface Session {
  */
 export type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 
+/**
+ * O banco falhou ao GRAVAR uma mensagem que precisa ser gravada — e o WhatsApp
+ * só a manda uma vez.
+ *
+ * Contato, conversa e a linha em `messages` falhavam com `console.error` +
+ * `return`; a rota respondia 200 e o WAHA riscava o evento como entregue. A
+ * mensagem do cliente sumia do CRM para sempre, sem nada a reprocessar (o NOWEB
+ * não guarda histórico). Medido em 2026-12-02: na rajada que se seguiu à troca
+ * para o WAHA 2026.11.1, o pool de conexões esgotou por ~10 min e um "Bom dia"
+ * de aluno da SEI foi perdido assim — o webhook dele chegou uma vez só.
+ *
+ * Lançar isto faz a rota responder 503, e o WAHA reentrega com a política
+ * exponencial do compose (11 tentativas, ~5,7 h). Reentregar é seguro: contato e
+ * conversa são upsert, e a mensagem tem `unique (organization_id, external_id)`
+ * com o 23505 tratado como dedup logo abaixo.
+ *
+ * SÓ para falha de infraestrutura na gravação. Formato que não sabemos ler,
+ * chat não endereçável e dedup continuam saindo com `return` — reentregar o que
+ * nunca vai passar é tempestade, não recuperação.
+ */
+export class FalhaTransitoriaDoIngest extends Error {
+  constructor(etapa: string, causa: string) {
+    super(`waha.ingest: ${etapa} falhou (${causa})`);
+    this.name = "FalhaTransitoriaDoIngest";
+  }
+}
+
 export type ChatIdentity =
   | { kind: "phone"; phone: string; lid: null }
   | { kind: "lid"; phone: null; lid: string } // lid = somente dígitos
   | { kind: "group"; phone: null; lid: null }
+  | { kind: "status"; phone: null; lid: null }
   | { kind: "unknown"; phone: null; lid: null };
+
+/**
+ * Grupo e Status são descarte ESPERADO: decisão de produto, sem alerta.
+ *
+ * Status (`status@broadcast`) entrou aqui com o WAHA 2026.11.1. Até a 2026.7.2 o
+ * motor nem processava o `<status>` que o WhatsApp manda solto — nunca o
+ * confirmava, e o WhatsApp derrubava a sessão a cada 50 min, até a fila de
+ * entrada travar (sessão WORKING que envia e não recebe nada; Baileys#2858,
+ * waha#2346). A versão nova confirma e ENTREGA o Status como mensagem. Conta
+ * com muitos contatos recebe centenas por dia, e cada um caía em `unknown`, cujo
+ * descarte emite `whatsapp.chat_id_not_recognized`: o alerta de "o WhatsApp
+ * mudou de formato" viraria ruído diário.
+ */
+function ehDescarteEsperado(parsed: ChatIdentity): boolean {
+  return parsed.kind === "group" || parsed.kind === "status";
+}
 
 /**
  * Corta o chatId no `@` do sufixo — o que `replace(/@.*$/, "")` fazia aqui, sem
@@ -109,6 +153,7 @@ function semSufixoDeChat(chatId: string): string {
  *  - `{number}@c.us` | `@s.whatsapp.net` -> phone E.164 ("+55...")
  *  - `{lid}@lid` -> lid (somente dígitos; número protegido pelo WhatsApp)
  *  - `@g.us` -> group (skip binding CRM — descarte ESPERADO, por doutrina)
+ *  - `status@broadcast` -> status (Status dos contatos — descarte ESPERADO)
  *  - qualquer outra coisa -> unknown (descarte que DEIXA RASTRO)
  *
  * A quarta variante existe porque este `return` final classificava tudo o que
@@ -125,6 +170,7 @@ function semSufixoDeChat(chatId: string): string {
 
 export function parseChatId(chatId: string): ChatIdentity {
   if (chatId.endsWith("@g.us")) return { kind: "group", phone: null, lid: null };
+  if (chatId === "status@broadcast") return { kind: "status", phone: null, lid: null };
   if (chatId.endsWith("@lid")) {
     return { kind: "lid", phone: null, lid: semSufixoDeChat(chatId) };
   }
@@ -344,7 +390,7 @@ export function telefoneAlternativoDe(p: WahaPayload): string | null {
 
 /**
  * Upsert atômico de contato pela identidade canônica. Retorna null se a
- * identidade for de grupo ou a RPC falhar.
+ * identidade não for endereçável; LANÇA `FalhaTransitoriaDoIngest` se a RPC falhar.
  */
 async function upsertContact(
   admin: Admin,
@@ -391,7 +437,7 @@ async function upsertContact(
   } as never);
   if (error) {
     console.error("[waha.ingest] fn_upsert_wa_contact failed", error.message);
-    return null;
+    throw new FalhaTransitoriaDoIngest("fn_upsert_wa_contact", error.message);
   }
   return (data as string) ?? null;
 }
@@ -409,7 +455,7 @@ async function upsertConversation(
   } as never);
   if (error) {
     console.error("[waha.ingest] fn_upsert_wa_conversation failed", error.message);
-    return null;
+    throw new FalhaTransitoriaDoIngest("fn_upsert_wa_conversation", error.message);
   }
   return (data as string) ?? null;
 }
@@ -559,7 +605,7 @@ async function handleInbound(
   } else {
     const chatId = p.from ?? "";
     const parsed = parseChatId(chatId);
-    if (parsed.kind === "group") return; // grupos não fazem binding CRM
+    if (ehDescarteEsperado(parsed)) return; // grupo e Status não fazem binding CRM
 
     // Seleção numa LISTA nossa: o corpo pode vir vazio ou com o título cortado.
     // Antes da guarda de vazio, senão a escolha some como "evento sem conteúdo".
@@ -654,7 +700,7 @@ async function handleInbound(
   // Idempotência: 23505 = unique (organization_id, external_id) já ingerido.
   if (insertErr && insertErr.code !== "23505") {
     console.error("[waha.ingest] message insert failed", insertErr.message);
-    return;
+    throw new FalhaTransitoriaDoIngest("insert da mensagem recebida", insertErr.message);
   }
   if (insertErr?.code === "23505") {
     // O `return` está certo — reingerir duplicaria a mensagem do cliente. Mas
@@ -790,7 +836,7 @@ async function handleOutboundFromUserPhone(
   // celular e o CRM não mostra", sem nenhum erro em log: o webhook devolvia 200.
   const chatId = p.to ?? chatIdFromWaMessageId(p.id ?? "") ?? p.from ?? "";
   const parsed = parseChatId(chatId);
-  if (parsed.kind === "group") return;
+  if (ehDescarteEsperado(parsed)) return;
   if (!p.id) return;
   if (!p.body && !mediaUrlOf(p) && !p.hasMedia) return;
   // Idem inbound. Aqui o caso que mais dói é o chatId vazio: é literalmente o
@@ -903,7 +949,7 @@ async function handleOutboundFromUserPhone(
     .maybeSingle();
   if (insertErr && insertErr.code !== "23505") {
     console.error("[waha.ingest] outbound insert failed", insertErr.message);
-    return;
+    throw new FalhaTransitoriaDoIngest("insert da mensagem do celular", insertErr.message);
   }
   if (insertErr?.code === "23505") {
     // Mesma razão do inbound: dedup é esperado, invisível não.

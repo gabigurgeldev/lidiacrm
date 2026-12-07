@@ -1330,6 +1330,62 @@ aleatório). O lote sai em sequência, espaçado com `PACING_DEFAULTS`
 
 ---
 
+## J43 — Mandar um vídeo pelo inbox, e ele sair uma vez só `[P0]` (2026-11-19)
+
+Relato de cliente em produção: "vídeo de 30 segundos ou de 14 minutos não
+envia, dá erro; e tentar de novo também dá erro". Três defeitos em cadeia,
+achados lendo o caminho inteiro (upload → envio → canal):
+
+1. **O inbox não normalizava o vídeo.** O disparo passou a preparar o vídeo no
+   upload depois da queda de 2026-10-01; o inbox ficou de fora, e todo envio
+   pedia `convert: true` ao WAHA — reencode do arquivo INTEIRO antes de mandar.
+2. **A tela desistia aos 10 s** (padrão do `apiClient`), enquanto o servidor
+   espera o canal por até 60 s. A pessoa via "Erro inesperado. Tente
+   novamente." com o servidor ainda enviando.
+3. **"Tente novamente" duplicava.** O arquivo ficava na janela; cada repetição
+   subia o vídeo de novo, empilhava outro reencode no WAHA, e virava outro
+   vídeo no WhatsApp do cliente.
+
+E o vídeo de 14 minutos de celular passa fácil de 50 MB (o teto por arquivo do
+Storage): a recusa só chegava depois de a tela tentar subir o arquivo inteiro.
+
+**O que muda no risco:** o reencode sai do WAHA (por envio) para o app (uma vez,
+no upload) — o mesmo desenho do disparo, já em produção. Vídeo H.264+AAC só
+troca o contêiner; HEVC é reencodado uma vez, e o upload demora mais nesse caso.
+
+| # | Caso | Prova |
+|---|---|---|
+| J43.1 | Vídeo do inbox é guardado como `.wa.mp4` e sai com `convert: false` | **PASS** unit (`tests/unit/envio-de-video-pelo-inbox.test.ts`) |
+| J43.2 | ffmpeg falha ou resultado passa do teto: guarda o original, envio segue como antes | **PASS** unit (idem) |
+| J43.3 | Envio de mídia espera mais que o prazo do canal mais lento (WAHA/Stevo) + folga | **PASS** unit — o teste amarra os números (idem) |
+| J43.4 | Tela sem resposta (prazo/conexão): avisa para conferir a conversa, sem "Tente novamente" | **PASS** unit (`tests/unit/envio-de-midia-na-tela.test.tsx`) |
+| J43.5 | Vídeo acima de 50 MB é barrado na escolha, com o tamanho, sem upload | **PASS** unit (idem) |
+| J43.6 | Pela tela, num ambiente fresco com WAHA real: vídeo de 30 s e vídeo HEVC chegam uma vez ao celular | **NÃO MEDIDO** — esta máquina não tem Docker nem ffmpeg; é o primeiro passo de quem retomar |
+| J43.7 | Vídeo de 30–50 MB: o WhatsApp aceita como vídeo pelo NOWEB dentro dos 60 s do canal | **NÃO MEDIDO** — depende da banda da VPS e do limite do WhatsApp, que não foi medido |
+
+## J44 — Agente que só sugere respostas no Inbox, sem atender clientes (2026-11-20)
+
+Pedido de cliente em produção: a empresa não quer a IA falando com o cliente,
+mas quer o **Sugerir resposta** do Inbox. Não havia como: o rascunho procurava o
+agente PUBLICADO no número, e publicado é o que atende. Pausar desligava as duas
+coisas; o dono republicava para ter a sugestão e o agente voltava a responder.
+
+**Desenho:** o modo "só sugere" é, para o motor, um agente PAUSADO
+(`published_version_id` nulo) — nenhuma porta de atendimento muda. Só o rascunho
+do Inbox lê `ai_agents.so_sugestao` (migration 0255). Publicar com o modo ligado
+mantém o modo (publica e retira na mesma transação).
+
+| # | Caso | Prova |
+|---|---|---|
+| J44.1 | Função SQL: entrar no modo a partir de atendendo/pausado, publicar mantendo, voltar a atender, org errada, rollback em falha, ACL só `service_role` | **PASS** em Postgres embutido (PGlite 0.5.17 / PG 17, roteiro fora do repo) com a `fn_publish_ai_agent_version` real do baseline — 16/16. O baseline INTEIRO (install + update, pg15) é do job `invariants` |
+| J44.2 | CHECK: publicar pela função antiga um agente no modo falha em vez de pô-lo no ar | **PASS** (idem) |
+| J44.3 | Rascunho usa o agente "só sugere" quando não há agente no ar; o que está no ar tem precedência | **PASS** unit (`lib/agent-engine/agent/draft-reply.test.ts`) |
+| J44.4 | Publicar no editor com o modo ligado não volta a atender; despausar volta e sai do modo | **PASS** unit (`lib/ai/agents/modo.test.ts`) |
+| J44.5 | O carregador do modo só é usado pelo rascunho; as portas de atendimento seguem por versão publicada | **PASS** unit (`tests/unit/agente-so-sugere-nao-atende.test.ts`) — sabotado: tirar a trava do carregador deixa 5 casos vermelhos |
+| J44.6 | Pela tela: escolher "Só sugere respostas", pedir sugestão no Inbox, conferir que mensagem do cliente não recebe resposta | **NÃO MEDIDO** — esta máquina não tem Docker para o ambiente fresco |
+
+---
+
 ## J7 — Exploração completa `[P2]`
 
 Andar por TODAS as rotas navegáveis logado como admin e como agent: settings, contacts,

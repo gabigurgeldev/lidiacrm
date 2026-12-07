@@ -1,7 +1,7 @@
 ---
 impacto: capacidade_nova
 secao: adicionado
-titulo: O disparo em massa escolhe o modelo aprovado, e o Sincronizar dos modelos funciona na instância importada por chave de conta
+titulo: O disparo em massa escolhe o modelo aprovado, e o Sincronizar funciona na instância importada por chave
 ---
 
 Em **Disparos › Novo disparo**, escolher um número oficial agora mostra a lista de

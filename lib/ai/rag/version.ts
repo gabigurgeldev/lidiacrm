@@ -139,7 +139,7 @@ export async function markVersionFailed(
  * Ativa a versão para a FONTE: aponta `ai_knowledge_sources.active_kb_version_id`
  * e desativa a anterior daquela fonte.
  *
- * Numa RPC só (`fn_ativar_versao_kb`, migration 0255). Antes eram três UPDATEs
+ * Numa RPC só (`fn_ativar_versao_kb`, migration 0257). Antes eram três UPDATEs
  * soltos do admin client: se o segundo caísse depois do primeiro, a fonte
  * ficava SEM versão ativa e o material sumia da busca, em silêncio. A função
  * tranca a fonte, confere que a versão é dela e faz as três escritas numa
@@ -163,7 +163,7 @@ export async function activateVersion(params: {
 
 /**
  * Cria a versão nova de uma fonte a partir da ATIVA, sem os trechos de alguns
- * itens (`fn_derivar_versao_kb`, migration 0255). Devolve quantos trechos foram
+ * itens (`fn_derivar_versao_kb`, migration 0257). Devolve quantos trechos foram
  * copiados — o chamador grava os trechos novos a partir dessa posição.
  *
  * É o que faz a ingestão incremental SOMAR em vez de substituir: sincronizar UM

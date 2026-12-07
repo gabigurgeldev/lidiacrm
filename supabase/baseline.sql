@@ -26003,8 +26003,163 @@ alter table public.org_memory_entries
   add constraint org_memory_entries_source_check
   check (source in ('manual', 'flywheel', 'agent'));
 
--- ---- busca híbrida, HNSW e versões do material atômicas e podadas (migration 0255) ----
--- 0255 · Busca híbrida no material + versões do material atômicas e podadas.
+-- ---- agente que só sugere respostas: fora do atendimento, dentro do Inbox (migration 0255) ----
+-- O modo "só sugere" é, para o motor, um agente PAUSADO (published_version_id nulo):
+-- toda porta de atendimento já o ignora. Só o rascunho do Inbox lê a flag. O CHECK
+-- faz um caminho de publicação que não conheça o modo falhar em vez de pôr o agente
+-- no ar. A coluna nasce false em todas as linhas: nada a corrigir antes do CHECK.
+-- Idempotente. Racional inteiro no cabeçalho da migration 0255.
+alter table public.ai_agents
+  add column if not exists so_sugestao boolean not null default false;
+
+comment on column public.ai_agents.so_sugestao is
+  'Agente fora do atendimento que segue servindo o "Sugerir resposta" do Inbox (migration 0255). Ligado => published_version_id nulo (CHECK). A versão usada é a última que esteve no ar.';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'ai_agents_so_sugestao_fora_do_ar_check'
+       and conrelid = 'public.ai_agents'::regclass
+  ) then
+    alter table public.ai_agents
+      add constraint ai_agents_so_sugestao_fora_do_ar_check
+      check (not so_sugestao or published_version_id is null);
+  end if;
+end $$;
+
+-- Publica uma versão e decide, NA MESMA TRANSAÇÃO, se ela fica no ar ou só
+-- servindo sugestões. Atômica de propósito: publicar e retirar em duas chamadas
+-- deixaria uma janela em que o agente está no ar — e uma mensagem que chegasse
+-- nela abriria um turno de atendimento.
+--
+-- Toda a validação (credencial, número conectado, modelo existente, estado da
+-- versão) é a de `fn_publish_ai_agent_version`, chamada aqui dentro — não há
+-- segunda régua. Quando a versão pedida JÁ está no ar (ligar o modo a partir de
+-- "atendendo"), não há o que publicar: só se retira.
+create or replace function public.fn_publicar_versao_do_agente(
+  p_org_id uuid,
+  p_agent_id uuid,
+  p_version_id uuid,
+  p_so_sugestao boolean
+)
+returns table (
+  agent_id uuid,
+  version_id uuid,
+  previous_version_id uuid,
+  published_at timestamptz
+)
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_agent record;
+  v_prev uuid;
+  v_published_at timestamptz;
+  v_agora timestamptz := now();
+begin
+  select a.id, a.organization_id, a.published_version_id, a.archived_at
+    into v_agent
+    from public.ai_agents a
+   where a.id = p_agent_id
+   for update;
+
+  if not found or v_agent.organization_id <> p_org_id then
+    raise exception 'agent_not_found' using errcode = 'P0001';
+  end if;
+  if v_agent.archived_at is not null then
+    raise exception 'agent_archived' using errcode = 'P0001';
+  end if;
+
+  if p_version_id is not null and v_agent.published_version_id is not distinct from p_version_id then
+    v_prev := v_agent.published_version_id;
+    v_published_at := v_agora;
+  else
+    -- O CHECK proíbe flag ligada com versão no ar: desliga antes de publicar e
+    -- religa depois, se for o caso. Tudo dentro desta transação — ninguém de
+    -- fora enxerga o meio.
+    update public.ai_agents a
+       set so_sugestao = false
+     where a.id = p_agent_id;
+
+    select r.previous_version_id, r.published_at
+      into v_prev, v_published_at
+      from public.fn_publish_ai_agent_version(p_org_id, p_agent_id, p_version_id) r;
+  end if;
+
+  if p_so_sugestao then
+    update public.ai_agent_versions v
+       set status = 'superseded',
+           superseded_at = v_agora
+     where v.id = p_version_id
+       and v.status = 'published';
+
+    update public.ai_agents a
+       set published_version_id = null,
+           so_sugestao = true,
+           updated_at = v_agora
+     where a.id = p_agent_id;
+  else
+    update public.ai_agents a
+       set so_sugestao = false,
+           updated_at = v_agora
+     where a.id = p_agent_id;
+  end if;
+
+  return query
+    select p_agent_id, p_version_id, v_prev, v_published_at;
+end;
+$$;
+
+comment on function public.fn_publicar_versao_do_agente(uuid, uuid, uuid, boolean) is
+  'Publica a versão (validação de fn_publish_ai_agent_version) e, se p_so_sugestao, a retira do ar na mesma transação e liga ai_agents.so_sugestao (migration 0255). Chamador: lib/ai/agents/publish.ts.';
+
+-- Item 9 da doutrina: as duas origens de EXECUTE. Só o service_role publica.
+revoke execute on function public.fn_publicar_versao_do_agente(uuid, uuid, uuid, boolean) from public, anon;
+revoke execute on function public.fn_publicar_versao_do_agente(uuid, uuid, uuid, boolean) from authenticated;
+grant execute on function public.fn_publicar_versao_do_agente(uuid, uuid, uuid, boolean) to service_role;
+
+-- ---- atribuição de conversa no Realtime: aviso de lead novo (migration 0256) ----
+--
+-- Idempotente. Racional inteiro no cabeçalho da migration 0256.
+
+do $$
+begin
+  if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    create publication supabase_realtime;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+     where pubname = 'supabase_realtime'
+       and schemaname = 'public'
+       and tablename = 'conversation_assignment_events'
+  ) then
+    alter publication supabase_realtime add table public.conversation_assignment_events;
+  end if;
+end $$;
+
+do $$
+begin
+  if to_regrole('authenticated') is null then
+    return;
+  end if;
+  if exists (
+    select 1 from pg_policies
+     where schemaname = 'public' and tablename = 'conversation_assignment_events' and policyname = 'cae_select'
+  ) then
+    alter policy cae_select on public.conversation_assignment_events to authenticated;
+  end if;
+  if exists (
+    select 1 from pg_policies
+     where schemaname = 'public' and tablename = 'conversation_assignment_events' and policyname = 'cae_insert'
+  ) then
+    alter policy cae_insert on public.conversation_assignment_events to authenticated;
+  end if;
+end $$;
+
+-- ---- busca híbrida, HNSW e versões do material atômicas e podadas (migration 0257) ----
+-- 0257 · Busca híbrida no material + versões do material atômicas e podadas.
 --
 -- QUATRO DEFEITOS, UMA MIGRATION (todos no caminho "o agente procura no material"):
 --
@@ -26152,7 +26307,7 @@ begin
 end $$;
 
 comment on function public.fn_buscar_trechos_hibrido(uuid, uuid[], public.vector, text[], integer, text) is
-  'Candidatos do material ativo por vetor (exato) e por texto (tsvector simple), com a posição em cada lista. Fusão e rerank no chamador (0255). SECURITY DEFINER + filtro programático de organização.';
+  'Candidatos do material ativo por vetor (exato) e por texto (tsvector simple), com a posição em cada lista. Fusão e rerank no chamador (0257). SECURITY DEFINER + filtro programático de organização.';
 
 revoke execute on function public.fn_buscar_trechos_hibrido(uuid, uuid[], public.vector, text[], integer, text) from public, anon;
 grant  execute on function public.fn_buscar_trechos_hibrido(uuid, uuid[], public.vector, text[], integer, text) to authenticated, service_role;

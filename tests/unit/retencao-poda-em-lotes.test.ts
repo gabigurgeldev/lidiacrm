@@ -188,7 +188,7 @@ describe("houveEfeito — as duas direções", () => {
     integracoes_api_apagadas: 0,
     // Sexta poda (migration 0251): histórico da assistente de suporte.
     historico_agente_apagado: 0,
-    // Sétima poda (migration 0255): trechos de versões antigas do material.
+    // Sétima poda (migration 0257): trechos de versões antigas do material.
     versoes_do_material_apagadas: 0,
     lotes_espelho: 0,
     espelho_tem_resto: false,

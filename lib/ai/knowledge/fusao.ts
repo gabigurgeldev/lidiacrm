@@ -49,7 +49,7 @@ const PALAVRAS_VAZIAS = new Set([
   "minha", "the", "and",
 ]);
 
-/** Remove acento e caixa — o MESMO `translate` da coluna `ai_chunks.tsv` (0255). */
+/** Remove acento e caixa — o MESMO `translate` da coluna `ai_chunks.tsv` (0257). */
 export function normalizarParaBusca(texto: string): string {
   return texto
     .toLowerCase()

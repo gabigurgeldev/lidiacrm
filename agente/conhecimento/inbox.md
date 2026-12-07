@@ -26,11 +26,18 @@ No Inbox, a lista de conversas tem as abas **Fila**, **Minhas**, **Todas**, **Fe
 3. Na janela que abre, confira as fotos: o **x** tira uma, e **Adicionar** põe mais.
 4. A legenda é opcional e vai junto da primeira foto. Clique em **Enviar**.
 5. As fotos saem uma de cada vez, na ordem em que aparecem. Se uma não sair, o envio para ali e as que faltam continuam na janela para você tentar de novo.
+6. Cada arquivo pode ter até 50 MB. Um arquivo maior é avisado na hora em que você o escolhe, com o tamanho dele; para vídeo, envie um trecho mais curto ou uma versão comprimida.
+7. Vídeo grande pode levar um tempo para sair. Se aparecer o aviso para conferir na conversa se a mensagem saiu, olhe a conversa antes de enviar de novo, para o cliente não receber o vídeo duas vezes.
 
 ### Usar uma resposta rápida no atendimento
 1. No campo de mensagem, digite **/** (barra). Aparece a lista de respostas salvas.
 2. Continue digitando para filtrar e escolha a resposta. Ela entra no campo para você revisar antes de enviar.
 3. Também dá para abrir pelo menu de opções do campo de texto, em **Mensagens prontas**.
+
+### Pedir uma sugestão de resposta à IA
+1. Abra a conversa e, no botão de opções ao lado do campo de texto, escolha **Sugerir resposta**.
+2. A sugestão entra no campo de mensagem para você revisar e editar. Nada é enviado sem você clicar em **Enviar**.
+3. Funciona quando o número tem um agente de IA atendendo ou no modo **Só sugere respostas** (em **Inteligência Artificial › Agentes**). Esse modo é para quem quer a ajuda da IA para escrever, sem ela conversar com os clientes.
 
 ### Criar uma resposta rápida
 1. Abra **Atendimento › Respostas rápidas** e clique em **Novo template**.

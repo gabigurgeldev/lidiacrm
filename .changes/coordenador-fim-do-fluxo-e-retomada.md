@@ -1,7 +1,7 @@
 ---
 impacto: capacidade_nova
 secao: corrigido
-titulo: Coordenador devolve a conversa quando o fluxo termina, cala o fluxo que perdeu a vez e trata o cliente que volta como atendimento novo
+titulo: Coordenador devolve a conversa no fim do fluxo, cala o fluxo que perdeu a vez e trata quem volta como novo
 ---
 
 Com o coordenador ligado (IA › Coordenador em **Conduzir**):

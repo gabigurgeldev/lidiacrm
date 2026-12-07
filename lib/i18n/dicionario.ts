@@ -595,6 +595,12 @@ export const DICIONARIO: Traducoes = {
   "Este agente nunca esteve no ar. Abra o editor e publique uma versão.": {
     es: "Este agente nunca estuvo activo. Abra el editor y publique una versión.",
   },
+  "Este agente ainda não tem uma versão publicada para usar nas sugestões. Abra o editor e publique uma versão.": {
+    es: "Este agente aún no tiene una versión publicada para usar en las sugerencias. Abra el editor y publique una versión.",
+  },
+  "Este agente é do modelo antigo e não pode ficar só sugerindo respostas. Crie um agente novo para usar esse modo.": {
+    es: "Este agente es del modelo antiguo y no puede quedarse solo sugiriendo respuestas. Cree un agente nuevo para usar ese modo.",
+  },
   "Esta versão não existe mais. Recarregue a página.": {
     es: "Esta versión ya no existe. Recarga la página.",
   },
@@ -3591,9 +3597,9 @@ export const DICIONARIO: Traducoes = {
   "Não consegui salvar.": { es: "No pude guardar." },
   "Quem recebe o cliente novo": { es: "Quién recibe al cliente nuevo" },
   "Vale para conversa que chega sem dono.": { es: "Vale para conversación que llega sin dueño." },
-  "Tentativas antes de desistir": { es: "Intentos antes de desistir" },
-  "Quando não há ninguém disponível, o sistema tenta de novo mais tarde. Ao estourar, a conversa fica na fila esperando alguém.": {
-    es: "Cuando no hay nadie disponible, el sistema lo intenta de nuevo más tarde. Al agotarse, la conversación queda en la fila esperando a alguien.",
+  "Tentativas rápidas": { es: "Intentos rápidos" },
+  "Quando não há ninguém disponível, o sistema tenta de novo nesse intervalo. Depois, segue conferindo a cada 10 minutos — a conversa vai para a primeira pessoa que puder recebê-la, sem nunca ficar esquecida.": {
+    es: "Cuando no hay nadie disponible, el sistema lo intenta de nuevo en ese intervalo. Después, sigue revisando cada 10 minutos: la conversación va a la primera persona que pueda recibirla, sin quedar olvidada.",
   },
   "Espera entre tentativas (segundos)": { es: "Espera entre intentos (segundos)" },
   "O que cada atendente enxerga": { es: "Qué ve cada agente" },
@@ -3794,6 +3800,9 @@ export const DICIONARIO: Traducoes = {
   Email: { es: "Correo" },
   "In-app": { es: "En la app" },
   Push: { es: "Push" },
+  "Tocar som quando chegar mensagem ou lead novo": { es: "Reproducir un sonido cuando llegue un mensaje o un lead nuevo" },
+  "Toca no computador em que você estiver com o sistema aberto, para as conversas que são suas. Vale só para você.": { es: "Suena en la computadora donde tengas el sistema abierto, para las conversaciones que son tuyas. Vale solo para ti." },
+  "Testar som": { es: "Probar sonido" },
   // ─── Configurações: Segurança ───
   "Gerar novos códigos invalida TODOS os atuais. Tem certeza?": {
     es: "Generar nuevos códigos invalida TODOS los actuales. ¿Estás seguro?",
@@ -4233,6 +4242,16 @@ export const DICIONARIO: Traducoes = {
   "Enviando {feitos} de {total}…": { es: "Enviando {feitos} de {total}…" },
   "Dá para enviar até {n} arquivos por vez. {d} ficaram de fora.": {
     es: "Puedes enviar hasta {n} archivos a la vez. {d} quedaron fuera.",
+  },
+  "“{nome}” tem {mb} MB, e o limite por arquivo é {limite} MB. Para vídeo, envie um trecho mais curto ou uma versão comprimida.":
+    {
+      es: "“{nome}” pesa {mb} MB, y el límite por archivo es de {limite} MB. Para video, envía un fragmento más corto o una versión comprimida.",
+    },
+  "{d} arquivos passam do limite de {limite} MB por arquivo e ficaram de fora.": {
+    es: "{d} archivos superan el límite de {limite} MB por archivo y quedaron fuera.",
+  },
+  "Não deu para confirmar o envio. Confira na conversa se a mensagem saiu antes de enviar de novo.": {
+    es: "No fue posible confirmar el envío. Revisa en la conversación si el mensaje salió antes de enviarlo de nuevo.",
   },
   "Legenda (opcional)": { es: "Descripción (opcional)" },
   Legenda: { es: "Descripción" },
@@ -5565,8 +5584,8 @@ export const DICIONARIO: Traducoes = {
   "Disponível": { es: "Disponible" },
   "Sempre disponível": { es: "Siempre disponible" },
   "Disponível no horário": { es: "Disponible en su horario" },
-  "Fica disponível no horário mesmo com o CRM fechado": {
-    es: "Queda disponible en su horario aunque el CRM esté cerrado",
+  "Segue no rodízio durante o horário de trabalho. Sem isto, sai do rodízio 15 minutos depois que a disponibilidade é ligada, mesmo com o CRM aberto.": {
+    es: "Sigue en la rotación durante el horario de trabajo. Sin esto, sale de la rotación 15 minutos después de activar la disponibilidad, aunque el CRM esté abierto.",
   },
   "Capacidade de": { es: "Capacidad de" },
   "Editar horário de": { es: "Editar horario de" },
@@ -6080,7 +6099,9 @@ export const DICIONARIO: Traducoes = {
   "Sem janelas, o roteamento aceita conversa a qualquer hora — mas a Agenda não oferece NENHUM horário para marcar. Adicione janelas para publicar seus horários de atendimento.": { es: "Sin franjas, el enrutamiento acepta conversación a cualquier hora — pero la Agenda no ofrece NINGÚN horario para agendar. Agrega franjas para publicar tus horarios de atención." },
   "Nenhuma janela publicada — ninguém consegue marcar com esta pessoa.": { es: "Ninguna franja publicada — nadie puede agendar con esta persona." },
   "Atendentes e horários de atendimento": { es: "Agentes y horarios de atención" },
-  "Status, carga e capacidade de cada atendente — e a jornada semanal que decide os horários oferecidos na Agenda. Sem ela ninguém consegue marcar.": { es: "Estado, carga y capacidad de cada agente — y la jornada semanal que decide los horarios ofrecidos en la Agenda. Sin ella nadie puede agendar." },
+  "Status e carga de cada atendente — e a jornada semanal que decide os horários oferecidos na Agenda. Sem ela ninguém consegue marcar.": { es: "Estado y carga de cada agente — y la jornada semanal que decide los horarios ofrecidos en la Agenda. Sin ella nadie puede agendar." },
+  "Conversas abertas com esta pessoa. Não há limite: a distribuição continua entregando.": { es: "Conversaciones abiertas con esta persona. No hay límite: la distribución sigue entregando." },
+  "Este fluxo começa sozinho toda vez que o sistema distribui uma conversa para alguém da equipe. Ligue um bloco \"Avisar o vendedor no WhatsApp\" com o destinatário \"Dono do lead\" para avisar quem recebeu. Use {{contact.name}}, {{contact.phone_number}} e {{lead.title}} na mensagem.": { es: "Este flujo empieza solo cada vez que el sistema distribuye una conversación a alguien del equipo. Conecta un bloque \"Avisar al vendedor por WhatsApp\" con el destinatario \"Dueño del lead\" para avisar a quien la recibió. Usa {{contact.name}}, {{contact.phone_number}} y {{lead.title}} en el mensaje." },
   "Só gerentes e administradores editam os horários de atendimento da equipe. Para publicar os seus, peça a um gerente que abra esta aba e use o botão &ldquo;Editar horário&rdquo; ao lado do seu nome.": { es: "Solo gerentes y administradores editan los horarios de atención del equipo. Para publicar los tuyos, pídele a un gerente que abra esta pestaña y use el botón «Editar horario» al lado de tu nombre." },
   " — não publicado": { es: " — no publicado" },
   "Escolha um fluxo publicado": { es: "Elige un flujo publicado" },
@@ -7090,6 +7111,10 @@ export const DICIONARIO: Traducoes = {
   "Avisos": { es: "Avisos" },
   "Quando um lead é criado": { es: "Cuando se crea un lead" },
   "Quando a IA passar para uma pessoa": { es: "Cuando la IA pase a una persona" },
+  "Quando o sistema distribuir uma conversa": { es: "Cuando el sistema distribuya una conversación" },
+  "Começa o fluxo toda vez que o rodízio automático entrega uma conversa a alguém da equipe.": {
+    es: "Empieza el flujo cada vez que la rotación automática entrega una conversación a alguien del equipo.",
+  },
   "Começa o fluxo toda vez que o agente de IA passa uma conversa para a equipe.":
     { es: "Empieza el flujo cada vez que el agente de IA pasa una conversación al equipo." },
   "Começa o fluxo toda vez que um lead novo entra no Kanban.":
@@ -8799,6 +8824,22 @@ export const DICIONARIO: Traducoes = {
   "Não consegui apagar o histórico agora. Tente de novo.": { es: "No pude borrar el historial ahora. Inténtalo de nuevo." },
   "Você atingiu o limite de perguntas de hoje. Amanhã ele renova.": { es: "Alcanzaste el límite de preguntas de hoy. Mañana se renueva." },
   "Não consegui responder agora. Tente de novo em instantes.": { es: "No pude responder ahora. Inténtalo de nuevo en unos instantes." },
+  // ─── Agente que só sugere respostas (migration 0255) ───
+  "publicada. O agente continua só sugerindo respostas no Inbox.": { es: "publicada. El agente sigue solo sugiriendo respuestas en el Inbox." },
+  "Este agente está no modo \"Só sugere respostas\": a nova versão passa a escrever as sugestões do Inbox, e ele continua sem atender clientes.": { es: "Este agente está en el modo \"Solo sugiere respuestas\": la nueva versión pasa a escribir las sugerencias del Inbox, y él sigue sin atender clientes." },
+  "O agente voltou a atender clientes.": { es: "El agente volvió a atender clientes." },
+  "Voltar a atender clientes": { es: "Volver a atender clientes" },
+  "O agente agora só sugere respostas no Inbox.": { es: "El agente ahora solo sugiere respuestas en el Inbox." },
+  "Só sugerir respostas": { es: "Solo sugerir respuestas" },
+  "Responde sozinho aos clientes no WhatsApp e também sugere respostas no Inbox.": { es: "Responde solo a los clientes en WhatsApp y también sugiere respuestas en el Inbox." },
+  "Não fala com nenhum cliente. No Inbox, a equipe clica em Sugerir resposta, revisa o texto e envia.": { es: "No habla con ningún cliente. En el Inbox, el equipo hace clic en Sugerir respuesta, revisa el texto y lo envía." },
+  "Não atende clientes e não sugere respostas.": { es: "No atiende clientes y no sugiere respuestas." },
+  "Como este agente trabalha": { es: "Cómo trabaja este agente" },
+  "Atende clientes": { es: "Atiende clientes" },
+  "Só sugere respostas": { es: "Solo sugiere respuestas" },
+  "Colocar o agente para atender clientes?": { es: "¿Poner al agente a atender clientes?" },
+  "A partir de agora ele responde sozinho às mensagens que chegarem neste número de WhatsApp. As sugestões no Inbox continuam funcionando.": { es: "A partir de ahora responde solo a los mensajes que lleguen a este número de WhatsApp. Las sugerencias en el Inbox siguen funcionando." },
+  "Atender clientes": { es: "Atender clientes" },
 };
 
 /**
