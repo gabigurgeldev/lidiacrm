@@ -25,8 +25,15 @@ import { ok } from "@/lib/api/wrappers";
 
 export const dynamic = "force-dynamic";
 
-/** Vida da URL assinada. Curta de propósito: se vazar, expira sozinha. */
-const SIGNED_TTL_SECONDS = 300;
+/**
+ * Vida da URL assinada: 1 h, a mesma da mídia de mensagem
+ * (`app/api/v1/messages/[id]/media/route.ts`). Era 300 s, e isso obrigava o
+ * cache do browser a 240 s — a lista de conversas refazia sessão + `getUser()` +
+ * SELECT + assinatura de cada foto a cada 4 minutos, numa VPS onde o GoTrue é o
+ * ponto de saturação. Se vazar, a URL ainda expira sozinha, e a foto de perfil
+ * é a mesma que o WhatsApp mostra a quem tem o número.
+ */
+const SIGNED_TTL_SECONDS = 3600;
 
 /**
  * Quanto o browser guarda o próprio redirect.
@@ -42,10 +49,24 @@ const SIGNED_TTL_SECONDS = 300;
  * guardasse a resposta serviria o rosto de um contato para outro tenant.
  *
  * Tem que ser MENOR que SIGNED_TTL_SECONDS, senão o browser reusa um redirect
- * que aponta para uma assinatura já vencida e a foto some. A folga de 60s cobre
- * o caso de o redirect ser seguido no último instante da janela.
+ * que aponta para uma assinatura já vencida e a foto some. A folga de 10 min
+ * cobre o caso de o redirect ser seguido no fim da janela.
  */
-const BROWSER_CACHE_SECONDS = 240;
+const BROWSER_CACHE_SECONDS = 3000;
+
+/**
+ * Quanto o browser guarda o "sem foto".
+ *
+ * A tela só monta a `<img>` quando `avatar_storage_path` existe, mas o alerta
+ * de mensagem nova (`hooks/notifications/useInboundMessageAlerts.ts`) pede a
+ * rota para QUALQUER contato — e a maioria não tem foto. Sem cache, cada alerta
+ * era uma ida inteira ao servidor para ouvir o mesmo 404.
+ *
+ * O custo aceito: se a foto chegar dentro da hora, quem já tinha ouvido o 404
+ * vê a silhueta até o cache vencer. Só o 404 de "não há foto" é guardado; o de
+ * falha ao assinar continua sem cache, porque é transitório.
+ */
+const SEM_FOTO_CACHE_SECONDS = 3600;
 
 export async function GET(
   _req: NextRequest,
@@ -74,7 +95,10 @@ export async function GET(
   if (!row?.avatar_storage_path || row.is_anonymized) {
     // 404 e não erro: "sem foto" é o estado normal da maioria dos contatos, e o
     // <AvatarFallback> das iniciais assume sozinho.
-    return new Response(null, { status: 404 });
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": `private, max-age=${SEM_FOTO_CACHE_SECONDS}` },
+    });
   }
 
   const { data: signed, error } = await admin.storage

@@ -46,6 +46,15 @@ describe("dispensaDoGetUser — o que pula o GoTrue", () => {
     ).toBe("server_action");
   });
 
+  it("toda /api/v1/* passa, em qualquer método — cada rota se autentica", () => {
+    expect(dispensaDoGetUser(pedido({ pathname: "/api/v1/conversations" }), COOKIE, AGORA)).toBe(
+      "rota_autenticada",
+    );
+    expect(dispensaDoGetUser(pedido({ method: "DELETE", pathname: "/api/v1/team/u-1" }), COOKIE, AGORA)).toBe(
+      "rota_autenticada",
+    );
+  });
+
   it("avatar e mídia passam — as rotas abrem com loadAuthUser", () => {
     expect(dispensaDoGetUser(pedido({ pathname: "/api/v1/contacts/c-1/avatar" }), COOKIE, AGORA)).toBe(
       "rota_autenticada",
@@ -69,9 +78,10 @@ describe("dispensaDoGetUser — o que continua passando pelo getUser", () => {
     expect(dispensaDoGetUser(pedido({ ...h, pathname: "/application" }), COOKIE, AGORA)).toBeNull();
   });
 
-  it("outras rotas de API e sub-caminhos de avatar não pulam", () => {
-    expect(dispensaDoGetUser(pedido({ pathname: "/api/v1/conversations" }), COOKIE, AGORA)).toBeNull();
-    expect(dispensaDoGetUser(pedido({ pathname: "/api/v1/contacts/c-1/avatar/x" }), COOKIE, AGORA)).toBeNull();
+  it("API fora de /api/v1/* não pula (sem versão, outra versão, a raiz sozinha)", () => {
+    expect(dispensaDoGetUser(pedido({ pathname: "/api/v1" }), COOKIE, AGORA)).toBeNull();
+    expect(dispensaDoGetUser(pedido({ pathname: "/api/v10/conversations" }), COOKIE, AGORA)).toBeNull();
+    expect(dispensaDoGetUser(pedido({ pathname: "/api/outra" }), COOKIE, AGORA)).toBeNull();
   });
 
   it("next-action num GET não é Server Action", () => {

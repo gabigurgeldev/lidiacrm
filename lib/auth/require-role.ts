@@ -11,9 +11,10 @@
  *     `getSession()`); 401 se não autenticado.
  *  2. `resolveActiveOrg()` — org ativa de fonte confiável (cookie validado
  *     contra memberships), NUNCA do body; 403 `forbidden_tenant` se ausente.
- *  3. `rpc fn_user_role_in_org(org)` — role efetivo direto do banco, a MESMA
- *     função SECURITY DEFINER que as policies RLS usam (fonte única de
- *     verdade); falha fechada se membership foi revogado.
+ *  3. Role efetivo = o da membership que `loadAuthUser()` leu do banco nesta
+ *     requisição (`user_organizations`, `revoked_at is null` — o mesmo filtro
+ *     de `fn_user_role_in_org`, que as policies RLS usam); falha fechada se a
+ *     membership foi revogada, porque ela nem volta da consulta.
  *  4. Rank insuficiente → audit `authz.denied` (fire-and-forget) + 403.
  */
 import type { NextResponse } from "next/server";
@@ -22,7 +23,6 @@ import { fail, type ApiError } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK, type ActiveOrg, type AuthUser, type Role } from "@/lib/auth/types";
-import { createClient } from "@/lib/supabase/server";
 
 export type RoleCheck =
   | { ok: true; user: AuthUser; org: ActiveOrg }
@@ -87,16 +87,24 @@ export async function requireRole(min: Role, opts: RequireRoleOpts = {}): Promis
     return { ok: true, user, org };
   }
 
-  // Role efetivo do banco (não do snapshot do cookie/membership em memória).
-  const supabase = await createClient();
-  const { data: effectiveRole, error } = await supabase.rpc("fn_user_role_in_org", {
-    p_org: org.orgId,
-  });
-  if (error) {
-    return { ok: false, response: fail("internal_error", error.message, 500, { requestId }) };
-  }
-
-  const rank = effectiveRole ? (ROLE_RANK[effectiveRole as Role] ?? 0) : 0;
+  // Role efetivo: o da membership que `loadAuthUser()` acabou de ler do banco
+  // NESTA requisição — não um snapshot de cookie.
+  //
+  // Antes havia aqui um `rpc fn_user_role_in_org(org)`, uma ida a mais ao
+  // PostgREST por chamada de API. A função é
+  //   select role from user_organizations
+  //   where user_id = auth.uid() and organization_id = p_org and revoked_at is null
+  // — exatamente o filtro da consulta de memberships do `loadAuthUser`
+  // (`user_id`, `revoked_at is null`), feita milissegundos antes. Mesma linha,
+  // mesma fonte; a segunda leitura só custava rede numa VPS onde o PostgREST e
+  // o GoTrue já saturam (2026-12-07: 3.900 leituras de `user_organizations`
+  // em 30 min, em par com cada `GET /auth/v1/user`).
+  //
+  // Fail-closed continua: membership revogada não volta do `loadAuthUser`,
+  // então `org` nem chega aqui (`forbidden_tenant` acima) — ou, com
+  // `organizationId`, não é encontrada na lista.
+  const effectiveRole: Role | null = org.role ?? null;
+  const rank = effectiveRole ? (ROLE_RANK[effectiveRole] ?? 0) : 0;
 
   // MFA como política de SESSÃO, não só de cadastro.
   //
@@ -119,7 +127,7 @@ export async function requireRole(min: Role, opts: RequireRoleOpts = {}): Promis
       organizationId: org.orgId,
       resourceType: resource ?? null,
       requestId,
-      metadata: { reason: "mfa_required", effective_role: effectiveRole ?? null },
+      metadata: { reason: "mfa_required", effective_role: effectiveRole },
     });
     return {
       ok: false,
@@ -140,7 +148,7 @@ export async function requireRole(min: Role, opts: RequireRoleOpts = {}): Promis
       organizationId: org.orgId,
       resourceType: resource ?? null,
       requestId,
-      metadata: { required_role: min, effective_role: effectiveRole ?? null },
+      metadata: { required_role: min, effective_role: effectiveRole },
     });
     return {
       ok: false,

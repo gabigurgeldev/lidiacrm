@@ -15,8 +15,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *    redirect que aponta pra URL vencida e a foto some);
  *  - `private` está presente — a autorização é por organização da sessão, e um
  *    cache compartilhado serviria o rosto de um contato a outro tenant;
- *  - o 404 de "sem foto"/anonimizado NÃO é cacheado: anonimização é irreversível
- *    por contrato e não pode ficar presa num cache que a antecede.
+ *  - o 404 de "sem foto"/anonimizado É cacheado (`private`, 1 h): o alerta de
+ *    mensagem nova pede a rota para qualquer contato, e a maioria não tem foto.
+ *    Guardar um 404 não expõe rosto nenhum — e o de anonimizado é o estado
+ *    final, irreversível por contrato. O custo aceito é a silhueta ficar até o
+ *    cache vencer se a foto chegar dentro da hora;
+ *  - o 404 de falha ao ASSINAR não é cacheado: é transitório.
  *
  * O client é falsificado; o handler roda de verdade.
  */
@@ -122,20 +126,28 @@ describe("GET /api/v1/contacts/{id}/avatar — cache do redirect", () => {
     expect(maxAge).toBeLessThan(ttlAssinatura ?? 0);
   });
 
-  it("não cacheia o 404 de contato sem foto", async () => {
+  it("cacheia (private, 1 h) o 404 de contato sem foto — o alerta pede a rota para todo contato", async () => {
     contatoRow = { avatar_storage_path: null, is_anonimizado: false };
     const res = await chamar();
 
     expect(res.status).toBe(404);
-    expect(res.headers.get("Cache-Control") ?? "").not.toMatch(/max-age=[1-9]/);
+    expect(res.headers.get("Cache-Control")).toBe("private, max-age=3600");
   });
 
-  it("não cacheia o 404 de contato anonimizado — anonimização é irreversível", async () => {
+  it("cacheia o 404 de contato anonimizado — é o estado final, e 404 não expõe rosto", async () => {
     contatoRow = { avatar_storage_path: "org-1/avatars/contato-1.jpg", is_anonimizado: true };
     const res = await chamar();
 
     expect(res.status).toBe(404);
-    expect(res.headers.get("Cache-Control") ?? "").not.toMatch(/max-age=[1-9]/);
+    expect(res.headers.get("Cache-Control")).toBe("private, max-age=3600");
+  });
+
+  it("assina por 1 h e guarda o redirect por ~50 min", async () => {
+    contatoRow = { avatar_storage_path: "org-1/avatars/contato-1.jpg", is_anonimizado: false };
+    const res = await chamar();
+
+    expect(res.headers.get("Cache-Control")).toBe("private, max-age=3000");
+    expect(createSignedUrl.mock.calls[0]?.[1]).toBe(3600);
   });
 
   it("não cacheia quando a assinatura falha", async () => {

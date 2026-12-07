@@ -36,9 +36,11 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  // Prefetch, Server Action e avatar/mídia se autenticam sozinhos logo depois;
-  // o `getUser()` daqui era uma ida a mais ao GoTrue por requisição. As regras
-  // (e por que só valem com o token longe de vencer) em `lib/auth/proxy-dispensa.ts`.
+  // Prefetch, Server Action e toda `/api/v1/*` se autenticam sozinhos logo
+  // depois; o `getUser()` daqui era uma ida a mais ao GoTrue por requisição. As
+  // regras (e por que só valem com o token longe de vencer) em
+  // `lib/auth/proxy-dispensa.ts`; a guarda de que nenhuma rota de API dependia
+  // deste 401 em `tests/unit/api-rotas-se-autenticam.test.ts`.
   const dispensa = dispensaDoGetUser(
     {
       method: request.method,

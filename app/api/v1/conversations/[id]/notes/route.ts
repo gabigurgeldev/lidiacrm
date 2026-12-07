@@ -14,6 +14,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { mencaoAtingeUsuario, tokensDeMencao } from "@/lib/notifications/mentions";
 import { createNoteSchema } from "@/lib/schemas/notes";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { usuariosPorId } from "@/lib/users/usuarios-por-id";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -120,14 +121,14 @@ async function emitirMencoesDaNota(input: {
     .is("revoked_at", null);
   const ids = ((members ?? []) as Array<{ user_id: string }>).map((m) => m.user_id).filter((id) => id !== input.fromUserId);
   const preview = input.body.trim().slice(0, 140);
+  // Uma ida ao GoTrue para a equipe inteira, não uma por membro
+  // (`lib/users/usuarios-por-id.ts`) — cada nota com @menção disparava N.
+  const usuarios = await usuariosPorId(admin, ids);
   await Promise.all(
     ids.map(async (userId) => {
-      const { data: userRes } = await admin.auth.admin.getUserById(userId);
-      const u = userRes?.user;
+      const u = usuarios.get(userId);
       if (!u?.email) return;
-      const fullName =
-        (typeof u.user_metadata?.full_name === "string" ? u.user_metadata.full_name : null) ?? null;
-      if (!mencaoAtingeUsuario(input.body, { id: userId, email: u.email, full_name: fullName })) return;
+      if (!mencaoAtingeUsuario(input.body, { id: userId, email: u.email, full_name: u.full_name })) return;
       await admin.rpc("emit_event", {
         p_event_type: "user.mentioned",
         p_entity_kind: "conversation_note",

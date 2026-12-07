@@ -27,7 +27,10 @@ Sentry.init({
   // sessão e sem sessão de release health (ver integracoesDoCliente). O replay DE
   // ERRO continua, porque é o que explica o stack trace — e o replayIntegration()
   // sem argumentos já aplica maskAllText/blockAllMedia.
-  tracesSampleRate: community ? 0 : 1,
+  // Performance fora do Sentry da comunidade: 10%, não 100%. Cada trace custa
+  // CPU e rede (no browser, uma ida ao túnel `/monitoring`) numa VPS de 2 vCPU; 10% já
+  // mostra a distribuição de latência por rota.
+  tracesSampleRate: community ? 0 : 0.1,
   enableLogs: true,
 
   replaysSessionSampleRate: community ? 0 : 0.1,

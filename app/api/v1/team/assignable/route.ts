@@ -13,6 +13,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { usuariosPorId } from "@/lib/users/usuarios-por-id";
 import { isServiceRoleConfigured } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
@@ -50,15 +51,12 @@ export async function GET(_req: NextRequest): Promise<Response> {
     return ok(degraded, { requestId });
   }
 
-  const admin = createAdminClient();
-  const members: AssignableMember[] = await Promise.all(
-    memberships.map(async (m) => {
-      const { data: userRes } = await admin.auth.admin.getUserById(m.user_id);
-      return {
-        ...m,
-        full_name: (userRes?.user?.user_metadata?.full_name as string | undefined) ?? null,
-      };
-    }),
-  );
+  // Uma ida ao GoTrue para a lista inteira, não uma por membro
+  // (`lib/users/usuarios-por-id.ts`). LGPD: daqui sai só o nome.
+  const usuarios = await usuariosPorId(createAdminClient(), memberships.map((m) => m.user_id));
+  const members: AssignableMember[] = memberships.map((m) => ({
+    ...m,
+    full_name: usuarios.get(m.user_id)?.full_name ?? null,
+  }));
   return ok(members, { requestId });
 }

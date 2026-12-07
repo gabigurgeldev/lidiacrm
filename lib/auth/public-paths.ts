@@ -44,6 +44,13 @@ export const PUBLIC_PATHS: RegExp[] = [
   // qualquer sub-path futuro nascer público de carona.
   /^\/api\/v1\/agenda\/google\/callback$/,
   /^\/api\/v1\/integrations\/nuvemshop\/callback$/,
+  // TÚNEL DO SENTRY (`tunnelRoute: "/monitoring"` em `next.config.ts`). O SDK
+  // do browser manda o envelope de erro para cá, e a rota que o Next gera só
+  // repassa ao Sentry — não lê dado de tenant. Fora daqui o proxy tratava como
+  // página: com sessão, um `getUser()` por relatório; sem sessão (erro na tela
+  // de login, antes de existir cookie), 307 para `/login` e o erro sumia.
+  // Ancorado com `$`: o SDK põe o projeto na query string, não no caminho.
+  /^\/monitoring$/,
   /^\/api\/internal\//,
   /^\/api\/mcp(\/.*)?$/,
   /^\/_next\//,
