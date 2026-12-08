@@ -53,6 +53,9 @@ const {
 } = await import(
   "@/hooks/realtime/useRefetchDeSeguranca"
 );
+const { JANELA_DA_LISTA_DE_CONVERSAS_MS } = await import(
+  "@/hooks/inbox/releitura-da-lista-de-conversas"
+);
 const { useConversationsRealtime } = await import("@/hooks/inbox/useConversationsRealtime");
 const { useMessagesRealtime } = await import("@/hooks/inbox/useMessagesRealtime");
 const { useSendMessage } = await import("@/hooks/inbox/useSendMessage");
@@ -125,7 +128,7 @@ describe("invalidações do canal agrupadas numa janela", () => {
     expect(canal.onChange, "o hook precisa ter assinado o canal").toBeTruthy();
     for (let i = 0; i < 5; i++) canal.onChange!({ i });
     act(() => {
-      vi.advanceTimersByTime(JANELA_DE_AGRUPAMENTO_MS);
+      vi.advanceTimersByTime(JANELA_DA_LISTA_DE_CONVERSAS_MS);
     });
 
     expect(chavesInvalidadas(invalidate)).toEqual(['["conversations"]']);
@@ -136,14 +139,86 @@ describe("invalidações do canal agrupadas numa janela", () => {
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     renderHook(() => useMessagesRealtime("conv-1"), { wrapper });
 
-    for (let i = 0; i < 4; i++) canal.onChange!({ i });
+    for (let i = 0; i < 4; i++) canal.onChange!({ eventType: "INSERT", new: { id: `m-${i}` } });
     act(() => {
       vi.advanceTimersByTime(JANELA_DE_AGRUPAMENTO_MS);
+    });
+    expect(chavesInvalidadas(invalidate), "o hilo relê na janela curta").toEqual([
+      '["messages","conv-1"]',
+    ]);
+    act(() => {
+      vi.advanceTimersByTime(JANELA_DA_LISTA_DE_CONVERSAS_MS);
     });
 
     expect(chavesInvalidadas(invalidate).sort()).toEqual(
       ['["conversations"]', '["messages","conv-1"]'].sort(),
     );
+  });
+
+  it("a mesma mensagem pelos dois canais = UMA releitura da lista", () => {
+    // INSERT em `messages` (conversa aberta) e UPDATE em `conversations`
+    // (last_message_at) chegam juntos; cada hook tinha a sua janela.
+    const { qc, wrapper } = montarQc();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const canais: Array<(p: unknown) => void> = [];
+    renderHook(() => useConversationsRealtime({}, "org-1"), { wrapper });
+    canais.push(canal.onChange!);
+    renderHook(() => useMessagesRealtime("conv-1"), { wrapper });
+    canais.push(canal.onChange!);
+
+    canais[1]!({ eventType: "INSERT", new: { id: "m-1" } });
+    canais[0]!({ eventType: "UPDATE", new: { id: "conv-1" } });
+    act(() => {
+      vi.advanceTimersByTime(JANELA_DA_LISTA_DE_CONVERSAS_MS);
+    });
+
+    const lista = chavesInvalidadas(invalidate).filter((k) => k === '["conversations"]');
+    expect(lista).toHaveLength(1);
+  });
+
+  it("ack (UPDATE de entrega) atualiza o cache sem reler nada", () => {
+    const { qc, wrapper } = montarQc();
+    qc.setQueryData(["messages", "conv-1"], {
+      pages: [{ data: [{ id: "m-1", body: "oi", status: "sent", ack: 1, metadata: {} }] }],
+      pageParams: [undefined],
+    });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    renderHook(() => useMessagesRealtime("conv-1"), { wrapper });
+
+    canal.onChange!({
+      eventType: "UPDATE",
+      new: { id: "m-1", body: "oi", status: "delivered", ack: 2, metadata: {} },
+    });
+    act(() => {
+      vi.advanceTimersByTime(JANELA_DA_LISTA_DE_CONVERSAS_MS * 2);
+    });
+
+    expect(invalidate).not.toHaveBeenCalled();
+    const dados = qc.getQueryData<{ pages: Array<{ data: Array<{ status: string; ack: number }> }> }>([
+      "messages",
+      "conv-1",
+    ]);
+    expect(dados?.pages[0]?.data[0]).toMatchObject({ status: "delivered", ack: 2 });
+  });
+
+  it("UPDATE que muda conteúdo relê só o hilo, nunca a lista", () => {
+    const { qc, wrapper } = montarQc();
+    qc.setQueryData(["messages", "conv-1"], {
+      pages: [{ data: [{ id: "m-1", body: "oi", status: "sent", metadata: {} }] }],
+      pageParams: [undefined],
+    });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    renderHook(() => useMessagesRealtime("conv-1"), { wrapper });
+
+    canal.onChange!({
+      eventType: "UPDATE",
+      new: { id: "m-1", body: "oi", status: "sent", metadata: { transcricao: "texto" } },
+    });
+    act(() => {
+      vi.advanceTimersByTime(JANELA_DA_LISTA_DE_CONVERSAS_MS * 2);
+    });
+
+    expect(chavesInvalidadas(invalidate)).toEqual(['["messages","conv-1"]']);
   });
 });
 

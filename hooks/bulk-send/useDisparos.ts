@@ -59,6 +59,32 @@ export interface DestinatarioDaTela {
 /** Estados em que o disparo ainda muda sozinho — a tela precisa reperguntar. */
 const EM_MOVIMENTO = new Set(["running", "scheduled"]);
 
+/** Disparo agendado para daqui a mais que isto não precisa de poll de 5 s. */
+const ANTECEDENCIA_DO_POLL_RAPIDO_MS = 10 * 60_000;
+
+/**
+ * Quanto esperar até reperguntar pela lista (ou por um disparo).
+ *
+ * Agendado para amanhã fazia a tela perguntar a cada 5 s até amanhã, em toda
+ * aba aberta. Agora: andando ou prestes a começar (≤ 10 min, ou horário já
+ * passado) → 5 s; agendado longe → 1 min, só para notar se mudou; parado →
+ * nenhum poll.
+ */
+export function intervaloDoPollDeDisparos(
+  disparos: ReadonlyArray<Pick<DisparoDaLista, "status" | "scheduled_for">>,
+  agora: number = Date.now(),
+): number | false {
+  let intervalo: number | false = false;
+  for (const d of disparos) {
+    if (!EM_MOVIMENTO.has(d.status)) continue;
+    if (d.status === "running") return 5_000;
+    const quando = d.scheduled_for ? Date.parse(d.scheduled_for) : NaN;
+    if (Number.isNaN(quando) || quando - agora <= ANTECEDENCIA_DO_POLL_RAPIDO_MS) return 5_000;
+    intervalo = 60_000;
+  }
+  return intervalo;
+}
+
 export function useDisparos() {
   return useQuery({
     queryKey: ["bulk-sends"],
@@ -67,11 +93,9 @@ export function useDisparos() {
     // Enquanto houver campanha andando, a lista se atualiza sozinha. Sem isto o
     // operador ficaria olhando um número parado e recarregando a página.
     refetchInterval: (query) =>
-      (query.state.data as { data?: DisparoDaLista[] } | undefined)?.data?.some((d) =>
-        EM_MOVIMENTO.has(d.status),
-      )
-        ? 5_000
-        : false,
+      intervaloDoPollDeDisparos(
+        (query.state.data as { data?: DisparoDaLista[] } | undefined)?.data ?? [],
+      ),
   });
 }
 
@@ -82,7 +106,7 @@ export function useDisparo(id: string) {
     select: (res) => res.data,
     refetchInterval: (query) => {
       const d = (query.state.data as { data?: DisparoDetalhado } | undefined)?.data;
-      return d && EM_MOVIMENTO.has(d.status) ? 5_000 : false;
+      return d ? intervaloDoPollDeDisparos([d]) : false;
     },
   });
 }

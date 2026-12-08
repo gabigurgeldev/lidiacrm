@@ -1,7 +1,7 @@
 "use client";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { useInvalidacaoAgrupada } from "@/hooks/realtime/useInvalidacaoAgrupada";
+import { agendarReleituraDaListaDeConversas } from "@/hooks/inbox/releitura-da-lista-de-conversas";
 import { useRealtimeChannel } from "@/hooks/realtime/useRealtimeChannel";
 import {
   INTERVALO_DO_INBOX_COM_CANAL_ASSINADO_MS,
@@ -156,13 +156,10 @@ export function useConversationsRealtime(
     refetchOnWindowFocus: true,
   });
 
-  // Agrupado: uma mensagem recebida dispara vários eventos nesta tabela, e
-  // cada invalidação relê a lista inteira — ver `useInvalidacaoAgrupada`.
-  const onChange = useInvalidacaoAgrupada(
-    useCallback(() => {
-      qc.invalidateQueries({ queryKey: ["conversations"] });
-    }, [qc]),
-  );
+  // Agrupado: uma mensagem recebida dispara vários eventos nesta tabela (e o
+  // INSERT no canal da conversa aberta), e cada invalidação relê a lista
+  // inteira — janela única, ver `agendarReleituraDaListaDeConversas`.
+  const onChange = useCallback(() => agendarReleituraDaListaDeConversas(qc), [qc]);
 
   // G4-01 (visibility_mode): a subscription postgres_changes HERDA a RLS de
   // SELECT de `conversations` — o Supabase Realtime avalia as policies do usuário
