@@ -6,6 +6,7 @@
  */
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { roleAtLeast, type Role } from "@/lib/auth/types";
 import type { OnboardingState } from "@/lib/schemas/onboarding";
 
 export class OnboardingError extends Error {
@@ -32,11 +33,25 @@ export interface OnboardingCtx {
   email: string;
 }
 
-export async function requireOnboardingCtx(): Promise<OnboardingCtx> {
+/**
+ * `papelMinimo` existe porque Server Action não passa pelo layout do wizard:
+ * o POST chega direto aqui. Sem ele, QUALQUER membro da organização — um
+ * `viewer` inclusive — assinava convite com papel `admin` para o próprio
+ * e-mail e, ao aceitar, virava admin; ou sobrescrevia o prompt do agente que
+ * atende clientes; ou refazia as etapas do funil. O que mexe na organização
+ * inteira exige `admin`, a mesma régua das rotas REST equivalentes
+ * (`/api/v1/team/invite` usa `requireRole("admin")`).
+ */
+export async function requireOnboardingCtx(
+  opts: { papelMinimo?: Role } = {},
+): Promise<OnboardingCtx> {
   const user = await loadAuthUser();
   if (!user) throw new OnboardingError("auth_required", "Auth required.");
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) throw new OnboardingError("no_active_org", "Sem organização ativa.");
+  if (opts.papelMinimo && !user.is_platform_admin && !roleAtLeast(activeOrg.role, opts.papelMinimo)) {
+    throw new OnboardingError("forbidden", "Esta etapa é de quem administra a organização.");
+  }
   return {
     userId: user.id,
     orgId: activeOrg.orgId,

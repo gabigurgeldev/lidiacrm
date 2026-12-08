@@ -9,9 +9,11 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { hashRecoveryCode } from "@/lib/auth/recovery-codes";
+import { AUTH_LIMITS, authRateLimited } from "@/lib/auth/rate-limit";
 
 export type UseRecoveryCodeResult =
   | { ok: false; error: "invalid_or_used" }
+  | { ok: false; error: "rate_limited" }
   | { ok: false; error: "service_unavailable" };
 
 const inputSchema = z.object({
@@ -57,16 +59,16 @@ export async function useRecoveryCode(
   const admin = createAdminClient();
   const { email, code } = parsed.data;
 
-  // 1) Resolve user by email via admin API. Generic error if missing.
-  const { data: list, error: listErr } = await admin.auth.admin.listUsers({
-    page: 1,
-    perPage: 200,
-  });
-  if (listErr) {
+  if (await authRateLimited("recovery", email, AUTH_LIMITS.recovery)) {
     await delay(200);
-    return { ok: false, error: "invalid_or_used" };
+    return { ok: false, error: "rate_limited" };
   }
-  const targetUser = list.users.find((u) => u.email?.toLowerCase() === email);
+
+  // 1) Resolve user by email via admin API. Generic error if missing.
+  //
+  // Paginado até achar: a versão anterior lia só a 1ª página de 200, e toda
+  // conta depois da 200ª nunca conseguia usar o próprio código de recuperação.
+  const targetUser = await usuarioPorEmail(admin, email);
   if (!targetUser) {
     await delay(200);
     return { ok: false, error: "invalid_or_used" };
@@ -132,6 +134,21 @@ export async function useRecoveryCode(
   const destino = safeNext(next, "");
   if (destino) params.set("next", destino);
   redirect(`/login?${params.toString()}`);
+}
+
+async function usuarioPorEmail(
+  admin: ReturnType<typeof createAdminClient>,
+  email: string,
+): Promise<{ id: string } | null> {
+  const POR_PAGINA = 1000;
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: POR_PAGINA });
+    if (error) return null;
+    const achado = data.users.find((u) => u.email?.toLowerCase() === email);
+    if (achado) return achado;
+    if (data.users.length < POR_PAGINA) return null;
+  }
+  return null;
 }
 
 function delay(ms: number): Promise<void> {

@@ -47,6 +47,8 @@ export function SecurityClient({
       if (r.ok) {
         setCodes(r.recovery_codes);
         toast.success(t("Novos códigos gerados."));
+      } else if (r.error === "mfa_required") {
+        toast.error(t("Confirme o código do autenticador antes de gerar novos códigos."));
       } else {
         toast.error(`${t("Erro:")} ${r.error}`);
       }

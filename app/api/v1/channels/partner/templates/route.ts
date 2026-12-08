@@ -45,6 +45,8 @@ import type { NextRequest } from "next/server";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
+import { requireRole } from "@/lib/auth/require-role";
+import type { ActiveOrg } from "@/lib/auth/types";
 import {
   CHANNEL_SESSION_REF_COLUMNS,
   DEFAULT_CHANNEL_PROVIDER,
@@ -79,11 +81,21 @@ interface Contexto {
 async function contexto(
   requestId: string,
   canalId: string | null,
+  opts: { exigeAdmin?: boolean } = {},
 ): Promise<{ ok: true; ctx: Contexto } | { ok: false; res: Response }> {
-  const user = await loadAuthUser();
-  if (!user) return { ok: false, res: fail("unauthenticated", "Faça login.", 401, { requestId }) };
-  const org = await resolveActiveOrg(user);
-  if (!org) return { ok: false, res: fail("forbidden", "Sem organização ativa.", 403, { requestId }) };
+  let org: ActiveOrg | null;
+  if (opts.exigeAdmin) {
+    // Criar/sincronizar definição gasta cota e dispara revisão no provedor —
+    // a mesma régua de `channels/templates` (admin). Ler a lista não.
+    const gate = await requireRole("admin", { requestId });
+    if (!gate.ok) return { ok: false, res: gate.response };
+    org = gate.org;
+  } else {
+    const user = await loadAuthUser();
+    if (!user) return { ok: false, res: fail("unauthenticated", "Faça login.", 401, { requestId }) };
+    org = await resolveActiveOrg(user);
+    if (!org) return { ok: false, res: fail("forbidden", "Sem organização ativa.", 403, { requestId }) };
+  }
 
   const admin = createAdminClient();
 
@@ -308,7 +320,7 @@ export async function GET(req: NextRequest): Promise<Response> {
  */
 export async function POST(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const r = await contexto(requestId, canalDaQuery(req));
+  const r = await contexto(requestId, canalDaQuery(req), { exigeAdmin: true });
   if (!r.ok) return r.res;
 
   const adapter = getAdapter(r.ctx.provider);

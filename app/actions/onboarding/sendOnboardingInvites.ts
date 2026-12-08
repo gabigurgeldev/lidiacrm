@@ -31,7 +31,7 @@ export type SendInvitesResult =
        * de aceite é devolvido para o admin enviar manualmente. */
       undelivered?: { email: string; accept_url: string }[];
     }
-  | { ok: false; error: "auth_required" | "no_active_org" | "invalid_input"; details?: unknown };
+  | { ok: false; error: "auth_required" | "no_active_org" | "forbidden" | "invalid_input"; details?: unknown };
 
 interface InvitePayload {
   // Convite é para PESSOA: só papel humano. `ai_operator` não entra aqui de
@@ -43,7 +43,10 @@ interface InvitePayload {
 export async function sendOnboardingInvites(payload: InvitePayload): Promise<SendInvitesResult> {
   let ctx;
   try {
-    ctx = await requireOnboardingCtx();
+    // Pular não convida ninguém — membro convidado para uma empresa que ainda
+    // não terminou a configuração precisa conseguir passar. Convidar exige
+    // admin: o token assinado aqui carrega o papel, e o aceite o concede.
+    ctx = await requireOnboardingCtx(payload.skip ? {} : { papelMinimo: "admin" });
   } catch (err) {
     if (err instanceof OnboardingError) return { ok: false, error: err.code as never };
     throw err;

@@ -87,8 +87,9 @@ export function montarRequisicaoDeProva(
       return {
         url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
           modelo,
-        )}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        headers: { "content-type": "application/json" },
+        )}:generateContent`,
+        // Header, não query string: chave em URL vaza em log de proxy.
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: {
           contents: [{ parts: [{ text: "oi" }] }],
           generationConfig: { maxOutputTokens: 1 },

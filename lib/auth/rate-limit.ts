@@ -138,6 +138,10 @@ export const AUTH_LIMITS = {
   signup: { ip: 20, windowSec: 3600 },
   reset: { ip: 30, id: 3, windowSec: 3600 },
   invite_accept: { ip: 60, windowSec: 3600 },
+  // Código de recuperação APAGA todos os fatores de MFA da conta: tentativa
+  // sem custo era força bruta contra a segunda etapa. Fluxo raríssimo por
+  // pessoa — teto baixo por conta.
+  recovery: { ip: 20, id: 5, windowSec: 3600 },
 } satisfies Record<string, AuthRateLimits>;
 
 export const __LOGIN_IP_DEFAULT_PARA_TESTE = LOGIN_IP_DEFAULT;

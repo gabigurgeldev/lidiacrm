@@ -13,7 +13,7 @@
 import { redirect } from "next/navigation";
 
 import { audit } from "@/lib/audit";
-import { verifyInviteToken } from "@/lib/auth/invite-token";
+import { INVITE_TTL_SECONDS, verifyInviteToken } from "@/lib/auth/invite-token";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -54,6 +54,25 @@ export async function acceptInviteAction(token: string): Promise<AcceptInviteRes
   }
 
   const nowIso = new Date().toISOString();
+
+  // MEMBRO ATIVO NÃO MUDA DE PAPEL POR CONVITE.
+  //
+  // O token carrega um papel, e o aceite o concedia a qualquer linha existente.
+  // Somado a um convite que qualquer membro conseguia assinar, um `viewer`
+  // convidava o próprio e-mail como `admin` e se promovia. Mudar o papel de
+  // quem já está dentro é ato da tela de Equipe (`requireRole("admin")`), não
+  // efeito colateral de um link.
+  if (existing?.id && existing.revoked_at === null) {
+    redirect("/app/inbox");
+  }
+
+  // Convite emitido ANTES de a pessoa ser removida não a traz de volta: o link
+  // vale 24 h e não fica guardado no banco, então quem foi tirado do time logo
+  // depois de convidado voltava com o papel original usando o e-mail antigo.
+  const emitidoEm = (payload.exp - INVITE_TTL_SECONDS) * 1000;
+  if (existing?.revoked_at && new Date(existing.revoked_at).getTime() > emitidoEm) {
+    return { ok: false, error: "invalid_or_expired" };
+  }
 
   if (existing?.id) {
     const { error: updErr } = await db

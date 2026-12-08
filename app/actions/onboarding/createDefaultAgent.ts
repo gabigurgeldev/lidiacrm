@@ -227,12 +227,12 @@ export type CreateAgentResult =
       /** As regras da casa não foram gravadas — o agente existe assim mesmo. */
       regras_nao_salvas?: string;
     }
-  | { ok: false; error: "auth_required" | "no_active_org" | "invalid_input" | "db_error"; details?: unknown };
+  | { ok: false; error: "auth_required" | "no_active_org" | "forbidden" | "invalid_input" | "db_error"; details?: unknown };
 
 export async function createDefaultAgent(formData: FormData): Promise<CreateAgentResult> {
   let ctx;
   try {
-    ctx = await requireOnboardingCtx();
+    ctx = await requireOnboardingCtx({ papelMinimo: "admin" });
   } catch (err) {
     if (err instanceof OnboardingError) return { ok: false, error: err.code as never };
     throw err;

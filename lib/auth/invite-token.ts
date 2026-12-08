@@ -12,8 +12,20 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-const SECRET = (): string =>
-  process.env.INVITE_TOKEN_SECRET ?? process.env.INTERNAL_SECRET ?? "dev-fallback";
+/**
+ * `||`, não `??`: `INVITE_TOKEN_SECRET=` vazio no `.env` (o jeito mais comum de
+ * "não configurar") passava pelo `??` e virava chave de assinatura VAZIA — e
+ * convite com papel `admin` passava a ser forjável por qualquer um. Em produção
+ * não existe fallback: sem segredo, assinar e verificar falham alto.
+ */
+const SECRET = (): string => {
+  const s = (process.env.INVITE_TOKEN_SECRET || process.env.INTERNAL_SECRET || "").trim();
+  if (s.length >= 16) return s;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("INVITE_TOKEN_SECRET/INTERNAL_SECRET ausente ou curto demais (mínimo 16).");
+  }
+  return "dev-fallback";
+};
 
 export interface InvitePayload {
   invite_id: string;
