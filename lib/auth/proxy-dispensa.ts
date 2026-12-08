@@ -24,7 +24,15 @@
  *     `requireAuth()` ou é casca de cliente/`redirect` (medido: 60 de 66 pages
  *     se autenticam, as 6 restantes não leem dado nenhum). `/admin/*` fica de
  *     fora de propósito: lá o proxy faz o gate de platform admin.
- *   - Avatar e mídia: as duas rotas abrem com `loadAuthUser()` → 401.
+ *   - Toda `/api/v1/*`: cada handler chama `loadAuthUser()`/`requireRole()`
+ *     (ou o helper do seu tipo — segredo de cron, HMAC de webhook) e responde o
+ *     próprio 401. O proxy perguntava ao GoTrue e a rota perguntava DE NOVO:
+ *     medido em 2026-12-07, 7.855 `GET /auth/v1/user` em 30 min, 22% de todo o
+ *     tráfego do Kong. Começou só por avatar e mídia (uma lista de 50 conversas
+ *     são 50 avatares); hoje vale para a API inteira, e quem garante que
+ *     nenhuma rota dependia do 401 do proxy é a varredura de AST em
+ *     `tests/unit/api-rotas-se-autenticam.test.ts` — rota nova sem
+ *     autenticação própria reprova lá, antes de virar pública aqui.
  *
  * ─── A guarda do relógio ───────────────────────────────────────────────────
  *
@@ -44,10 +52,11 @@
 /** Margem antes do vencimento em que o proxy volta a renovar a sessão. */
 export const FOLGA_DE_VALIDADE_S = 120;
 
-const ROTAS_QUE_SE_AUTENTICAM: RegExp[] = [
-  /^\/api\/v1\/contacts\/[^/]+\/avatar$/,
-  /^\/api\/v1\/messages\/[^/]+\/media$/,
-];
+/**
+ * Toda a API versionada. `/api/v1` sozinho fica de fora (não é rota), e o `/`
+ * depois de `v1` impede `/api/v10` de entrar de carona.
+ */
+const ROTAS_QUE_SE_AUTENTICAM: RegExp[] = [/^\/api\/v1\/.+/];
 
 export interface PedidoNoProxy {
   method: string;

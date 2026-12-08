@@ -3,7 +3,8 @@
  *
  * Prova: 401 sem sessão; 403 forbidden_tenant sem org; 403 forbidden_role
  * padronizado com audit `authz.denied` (sem PII); grant no role mínimo;
- * fail-closed quando fn_user_role_in_org devolve null (membership revogado);
+ * fail-closed com membership revogada (ela não volta do loadAuthUser); o role
+ * vem da membership já carregada, sem ida extra ao banco;
  * bypass de platform admin só com opt-in.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,24 +42,15 @@ function authUserFixture(role: Role | null, platformAdmin = false): AuthUser {
   };
 }
 
-/** Configura sessão + role efetivo devolvido pelo banco (fn_user_role_in_org). */
-function session(role: Role | null, opts: { dbRole?: string | null; platformAdmin?: boolean } = {}) {
+/** Configura sessão: o role efetivo é o da membership que o loadAuthUser leu. */
+function session(role: Role | null, opts: { platformAdmin?: boolean } = {}) {
   const platformAdmin = opts.platformAdmin ?? false;
-  const dbRole = opts.dbRole === undefined ? role : opts.dbRole;
   vi.mocked(loadAuthUser).mockResolvedValue(
     role || platformAdmin ? authUserFixture(role, platformAdmin) : null,
   );
   vi.mocked(resolveActiveOrg).mockResolvedValue(
     role ? { orgId: ORG_ID, name: "Org", role } : null,
   );
-  vi.mocked(createClient).mockResolvedValue({
-    rpc: vi.fn(async (fn: string) =>
-      fn === "fn_user_role_in_org"
-        ? { data: dbRole, error: null }
-        : { data: null, error: null },
-    ),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any);
 }
 
 beforeEach(() => {
@@ -117,13 +109,26 @@ describe("requireRole — helper único (spec 13 §4)", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 
-  it("fail-closed: fn_user_role_in_org null (membership revogado) → 403", async () => {
-    session("admin", { dbRole: null });
+  it("fail-closed: membership revogada não volta do loadAuthUser → 403, sem perguntar ao banco de novo", async () => {
+    // `loadAuthUser` filtra `revoked_at is null`: a org revogada some da lista,
+    // e `resolveActiveOrg` não tem o que escolher.
+    session(null);
+    vi.mocked(loadAuthUser).mockResolvedValue(authUserFixture(null));
+    vi.mocked(resolveActiveOrg).mockResolvedValue(null);
     const res = await requireRole("viewer");
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error("unreachable");
     expect(res.response.status).toBe(403);
-    expect(audit).toHaveBeenCalledTimes(1);
+    expect((await res.response.json()).error.code).toBe("forbidden_tenant");
+  });
+
+  it("o role vem da membership já carregada — nenhuma ida extra ao PostgREST (fn_user_role_in_org)", async () => {
+    session("manager");
+    const res = await requireRole("agent");
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("unreachable");
+    expect(res.org.role).toBe("manager");
+    expect(createClient).not.toHaveBeenCalled();
   });
 
   // Override de org (ex.: LGPD anonymize — role resolvido na org do CONTATO,
@@ -131,7 +136,7 @@ describe("requireRole — helper único (spec 13 §4)", () => {
   describe("opts.organizationId (org do recurso)", () => {
     const OTHER_ORG = "33333333-3333-4333-8333-333333333333";
 
-    /** User membro de 2 orgs; org ativa = ORG_ID; role no banco varia por p_org. */
+    /** User membro de 2 orgs; org ativa = ORG_ID; o role de cada org vem da sua membership. */
     function dualOrgSession(roleInActive: Role, roleInOther: Role | null) {
       vi.mocked(loadAuthUser).mockResolvedValue({
         ...authUserFixture(roleInActive),
@@ -147,14 +152,6 @@ describe("requireRole — helper único (spec 13 §4)", () => {
         name: "Org A",
         role: roleInActive,
       });
-      vi.mocked(createClient).mockResolvedValue({
-        rpc: vi.fn(async (fn: string, args: { p_org: string }) =>
-          fn === "fn_user_role_in_org"
-            ? { data: args.p_org === ORG_ID ? roleInActive : roleInOther, error: null }
-            : { data: null, error: null },
-        ),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any);
     }
 
     it("admin na org do recurso → ok, mesmo com org ativa diferente", async () => {

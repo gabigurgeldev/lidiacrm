@@ -42,12 +42,14 @@ import { isServiceRoleConfigured } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { usuariosPorId } from "./usuarios-por-id";
+
 /**
- * Custo, medido em 127.0.0.1 contra o GoTrue local: é **uma requisição HTTP por
- * id único** (o dedupe reduz N, não o transforma em 1). ~60ms para 1, ~350ms para
- * 10, ~1,2s para 50 — e 50 exigiria uma página com 50 donos DISTINTOS. Se este
- * número virar problema, o conserto é desnormalizar o nome na linha (o repo já
- * faz isso em `conversation_notes.created_by_name`), não aumentar o paralelismo.
+ * Custo: UMA requisição ao GoTrue para todos os ids (`usuariosPorId` — `listUsers`
+ * paginado). Antes era uma por id único, todas concorrentes: medido em
+ * 127.0.0.1, ~60ms para 1, ~350ms para 10, ~1,2s para 50. O conserto de fundo
+ * continua sendo desnormalizar o nome na linha (o repo já faz isso em
+ * `conversation_notes.created_by_name` e `conversations.assigned_to_user_name`).
  */
 export async function nomesDosAtendentes(
   userIds: Array<string | null | undefined>,
@@ -65,27 +67,9 @@ export async function nomesDosAtendentes(
     return new Map();
   }
 
-  const admin = createAdminClient();
-  const pares = await Promise.all(
-    unicos.map(async (id): Promise<readonly [string, string | null]> => {
-      try {
-        const { data, error } = await admin.auth.admin.getUserById(id);
-        if (error) {
-          // O supabase-js NÃO lança aqui — é este ramo, e não o catch, que pega o
-          // caso real (403 not_admin, usuário apagado, GoTrue fora do ar).
-          logger.warn("[nome-do-atendente] lookup falhou", { user_id: id, erro: error.message });
-          return [id, null] as const;
-        }
-        const nome = (data?.user?.user_metadata?.full_name as string | undefined) ?? null;
-        return [id, nome] as const;
-      } catch (err) {
-        logger.warn("[nome-do-atendente] lookup lançou", {
-          user_id: id,
-          erro: err instanceof Error ? err.message : String(err),
-        });
-        return [id, null] as const;
-      }
-    }),
-  );
-  return new Map(pares);
+  // `usuariosPorId` nunca lança e loga a própria falha (o supabase-js NÃO lança
+  // em 403 not_admin / GoTrue fora do ar — o ramo de erro de lá é que pega). Id
+  // que não voltou vira `null`, como antes: "não consegui ler esse".
+  const usuarios = await usuariosPorId(createAdminClient(), unicos);
+  return new Map(unicos.map((id) => [id, usuarios.get(id)?.full_name ?? null] as const));
 }

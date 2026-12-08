@@ -41,6 +41,15 @@ São conclusões de leitura de código.
 | `/api/internal/*` | `x-internal-secret` ou `Bearer INTERNAL_SECRET`, comparação em tempo constante | ❌ |
 | `/api/mcp` | `Bearer tok_...` validado contra `api_tokens` (hash SHA256) | ❌ |
 | `/account-suspended`, `/403`, `/404`, `/500`, `/503`, `/admin/forbidden` | — | ❌ |
+| `/monitoring` (túnel do Sentry, desde 2026-12-07) | nenhum — só repassa o envelope de erro ao Sentry, não lê dado de tenant | ❌ |
+
+> **Desde 2026-12-07 o `proxy.ts` também não é a porta de `/api/v1/*` autenticada.** Com
+> o cookie de sessão longe de vencer, ele deixa a requisição passar sem `getUser()` e a
+> ROTA responde o próprio 401 (`lib/auth/proxy-dispensa.ts`). Isso não abre superfície
+> só enquanto toda rota se autentica sozinha — e quem garante não é esta tabela: é
+> `tests/unit/api-rotas-se-autenticam.test.ts`, que segue pelo AST cada handler HTTP de
+> `app/api/v1/**/route.ts` e reprova o que não alcança um helper de autenticação. Para
+> ver as exceções em vigor: `grep -n '"[A-Z]* app/api' tests/unit/api-rotas-se-autenticam.test.ts`.
 
 **Leitura:** a autenticação de cada superfície está bem construída — HMAC com
 `timingSafeEqual` em 6 módulos distintos, crons fail-closed, bearer só via header

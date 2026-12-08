@@ -131,14 +131,12 @@ export async function comNomeDoAtor(
     const { isServiceRoleConfigured } = await import("@/lib/audit");
     if (isServiceRoleConfigured()) {
       const { createAdminClient } = await import("@/lib/supabase/admin");
-      const admin = createAdminClient();
-      await Promise.all(
-        userIds.map(async (id) => {
-          const { data } = await admin.auth.admin.getUserById(id);
-          const nome = data?.user?.user_metadata?.full_name;
-          if (typeof nome === "string" && nome.trim() !== "") nomeUsuario.set(id, nome);
-        }),
-      );
+      const { usuariosPorId } = await import("@/lib/users/usuarios-por-id");
+      // Uma ida ao GoTrue para todos os autores, não uma por autor.
+      const usuarios = await usuariosPorId(createAdminClient(), userIds);
+      for (const [id, u] of usuarios) {
+        if (u.full_name && u.full_name.trim() !== "") nomeUsuario.set(id, u.full_name);
+      }
     }
   }
 

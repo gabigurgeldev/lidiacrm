@@ -59,8 +59,19 @@ describe("proxy — getUser só onde ele é a porta", () => {
     expect(getUser).not.toHaveBeenCalled();
   });
 
-  it("outra rota de API chama", async () => {
-    await proxy(req("/api/v1/conversations"));
+  it("qualquer rota de /api/v1 não chama — a rota se autentica sozinha", async () => {
+    const r = await proxy(req("/api/v1/conversations"));
+    await proxy(req("/api/v1/messages", { method: "POST" }));
+    expect(getUser).not.toHaveBeenCalled();
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-request-id")).toBeTruthy();
+  });
+
+  it("rota de API sem cookie de sessão segue para o caminho completo (401 em JSON)", async () => {
+    getUser.mockResolvedValueOnce({ data: { user: null }, error: null } as never);
+    const r = await proxy(new NextRequest("http://crm.local/api/v1/conversations"));
     expect(getUser).toHaveBeenCalledTimes(1);
+    expect(r.status).toBe(401);
+    expect((await r.json()).error.code).toBe("unauthenticated");
   });
 });

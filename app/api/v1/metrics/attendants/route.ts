@@ -16,6 +16,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { isServiceRoleConfigured } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { usuariosPorId } from "@/lib/users/usuarios-por-id";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -87,17 +88,12 @@ export async function GET(req: NextRequest): Promise<Response> {
   // Degrada com name=null quando o service role não está configurado (dev).
   const names = new Map<string, { name: string | null; email: string | null }>();
   if (isServiceRoleConfigured() && metrics.attendants.length > 0) {
-    const admin = createAdminClient();
-    await Promise.all(
-      metrics.attendants.map(async (a) => {
-        const { data: userRes } = await admin.auth.admin.getUserById(a.user_id);
-        const u = userRes?.user;
-        names.set(a.user_id, {
-          name: (u?.user_metadata?.full_name as string | undefined) ?? null,
-          email: u?.email ?? null,
-        });
-      }),
+    // Uma ida ao GoTrue para todos os atendentes (`lib/users/usuarios-por-id.ts`).
+    const usuarios = await usuariosPorId(
+      createAdminClient(),
+      metrics.attendants.map((a) => a.user_id),
     );
+    for (const [id, u] of usuarios) names.set(id, { name: u.full_name, email: u.email });
   }
 
   const attendants = metrics.attendants.map((a) => ({
