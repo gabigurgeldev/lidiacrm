@@ -310,7 +310,8 @@ describe("G4-04 — métricas por responsável (números exatos)", () => {
   it("EXPLAIN TTFR usa índices de conversas+mensagens sob agent E manager (sem seq scan)", () => {
     for (const actor of [AGENT_A, MANAGER]) {
       const plan = explainAs(actor, Q_TTFR);
-      expect(plan).toMatch(/idx_messages_conversation_sent/);
+      // 0257 trocou (conversation_id, sent_at) por (conversation_id, sent_at desc, id desc).
+      expect(plan).toMatch(/idx_messages_conversa_sent_id/);
       expect(plan).not.toMatch(BIG);
     }
   });
