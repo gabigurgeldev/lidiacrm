@@ -65,11 +65,18 @@ export async function drainEventLog(
   // `updated_at` é confiável como "quando alguém tocou esta linha": o trigger
   // `trg_event_log_touch` (BEFORE UPDATE) o reescreve em toda atualização, então
   // a linha carrega o instante do CLAIM enquanto o handler não volta.
+  //
+  // Só os tipos que ESTE drain consome: `ai_agent.dispatch_requested` e
+  // `conversation.routing_requested` têm donos próprios, com reaper próprio, e
+  // devolvê-los daqui roubava o evento do dono no meio do trabalho. O filtro
+  // também faz a consulta usar o índice `(event_type, updated_at) where
+  // processing` (migration 0257) em vez de varrer a tabela a cada tick.
   const limiteDePresos = new Date(Date.now() - PROCESSING_STALE_MS).toISOString();
   const { data: reclamados } = await admin
     .from("event_log")
     .update({ status: "pending", updated_at: nowIso })
     .eq("status", "processing")
+    .in("event_type", handledTypes)
     .lt("updated_at", limiteDePresos)
     .select("id");
   if (reclamados?.length) {
