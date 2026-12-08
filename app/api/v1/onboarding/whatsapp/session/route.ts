@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
+import { requireRole } from "@/lib/auth/require-role";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { CHANNEL_PROVIDER_WAHA } from "@/lib/channels/capabilities";
 import {
@@ -132,10 +133,12 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const requestId = randomUUID();
-  const user = await loadAuthUser();
-  if (!user) return fail("unauthenticated", "Sessão expirada", 401);
-  const activeOrg = await resolveActiveOrg(user);
-  if (!activeOrg) return fail("tenant_not_found", "Sem organização ativa", 404);
+  // Iniciar/reiniciar (`?restart=1` derruba a sessão) o WhatsApp da empresa é
+  // ato de admin. Qualquer membro conseguia derrubar a conexão em produção.
+  const gate = await requireRole("admin", { requestId });
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
+  const activeOrg = gate.org;
   const waha = getWahaClient();
   if (!waha) return fail("waha_not_configured", "Suba o Docker (docker compose up -d waha) e tente novamente.", 503);
   const sessionName = defaultSessionName(activeOrg.orgId);

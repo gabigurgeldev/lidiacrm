@@ -19,6 +19,7 @@ import { garantirNosRegistrados } from "@/lib/flow-engine/register-all";
 import { criarFlowAdminClient, criarPortas } from "@/lib/flow-engine/supabase-adapter";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ async function handle(req: NextRequest): Promise<Response> {
   const bearer = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length).trim() : "";
   const provided = bearer || (req.headers.get("x-cron-secret")?.trim() ?? "");
   const aceitos = [env.INTERNAL_CRON_SECRET, env.INTERNAL_SECRET].filter(Boolean);
-  if (aceitos.length === 0 || !provided || !aceitos.includes(provided)) {
+  if (aceitos.length === 0 || !provided || !segredoAceito(provided, aceitos)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 

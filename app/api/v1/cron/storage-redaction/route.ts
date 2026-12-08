@@ -14,6 +14,7 @@ import type { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { env } from "@/lib/env";
 import { drainStorageRedactionQueue } from "@/lib/lgpd/storage-redaction-queue";
+import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (cronSecret) accepted.push(cronSecret);
   if (fallbackSecret) accepted.push(fallbackSecret);
 
-  if (accepted.length === 0 || !provided || !accepted.includes(provided)) {
+  if (accepted.length === 0 || !provided || !segredoAceito(provided, accepted)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 

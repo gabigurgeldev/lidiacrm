@@ -31,6 +31,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseAdminClient, runFollowupTick, type FollowupJobRequest } from "@/lib/followup/engine";
 import { createSupabaseFollowupGateDb } from "@/lib/followup/agent-followup-gate";
 import { createSupabaseSilenceSweepDb, runSilenceSweep } from "@/lib/followup/silence-sweep";
+import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ async function handle(req: NextRequest): Promise<Response> {
   const bearer = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length).trim() : "";
   const provided = bearer || (req.headers.get("x-cron-secret")?.trim() ?? "");
   const accepted = [env.INTERNAL_CRON_SECRET, env.INTERNAL_SECRET].filter(Boolean);
-  if (accepted.length === 0 || !provided || !accepted.includes(provided)) {
+  if (accepted.length === 0 || !provided || !segredoAceito(provided, accepted)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 

@@ -30,6 +30,15 @@ export async function fetchWahaMedia(
   } catch {
     throw new Error("waha_media_untrusted_host");
   }
+  // O CAMINHO também não é confiável. Descartar o host impedia SSRF para fora,
+  // mas o pedido sai com a `X-Api-Key` GLOBAL do WAHA: um payload forjado com
+  // `media.url = http://x/api/<sessão de outra empresa>/auth/qr?format=image`
+  // gravava o QR alheio como mídia na conversa de quem forjou. Arquivo de mídia
+  // do WAHA mora em `/api/files/...` — o resto é recusado. (`new URL` já
+  // normalizou `..`, então o prefixo é conferido depois da normalização.)
+  if (!url.pathname.startsWith("/api/files/")) {
+    throw new Error("waha_media_untrusted_path");
+  }
 
   const apiKey = process.env.WAHA_API_KEY;
   const res = await fetch(url.toString(), {

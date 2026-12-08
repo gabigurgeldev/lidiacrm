@@ -40,6 +40,7 @@ import { classificarErroDoGoogle, estadoDaConexaoApos } from "@/lib/agenda/googl
 import { fundirTokens, precisaRenovar, type TokenDoGoogle } from "@/lib/agenda/google/oauth";
 import { renovarToken } from "@/lib/agenda/google/token";
 import { env } from "@/lib/env";
+import { igualEmTempoConstante } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -207,7 +208,7 @@ function autorizado(req: NextRequest): boolean {
   const cabecalho = req.headers.get("authorization") ?? "";
   const aceitos = [env.INTERNAL_CRON_SECRET, env.INTERNAL_SECRET].filter(Boolean);
   // Fail-closed: sem segredo configurado, ninguém entra.
-  return aceitos.length > 0 && aceitos.some((s) => cabecalho === `Bearer ${s}`);
+  return aceitos.length > 0 && aceitos.some((s) => igualEmTempoConstante(cabecalho, `Bearer ${s}`));
 }
 
 async function executar(req: NextRequest): Promise<Response> {

@@ -4510,6 +4510,18 @@ export const DICIONARIO: Traducoes = {
   "da inteligência escolhida na instalação": { es: "de la inteligencia elegida en la instalación" },
   "da": { es: "de la" },
   "Falha ao criar agente:": { es: "Fallo al crear el agente:" },
+  "Só quem administra a empresa pode configurar o atendente.": {
+    es: "Solo quien administra la empresa puede configurar el agente.",
+  },
+  "Confirme o código do autenticador antes de gerar novos códigos.": {
+    es: "Confirma el código del autenticador antes de generar nuevos códigos.",
+  },
+  "Muitas tentativas. Aguarde uma hora e tente de novo.": {
+    es: "Demasiados intentos. Espera una hora y vuelve a intentarlo.",
+  },
+  "Só quem administra a empresa pode convidar pessoas.": {
+    es: "Solo quien administra la empresa puede invitar personas.",
+  },
   "Atendente criado, mas ainda não está no ar.": { es: "Agente creado, pero todavía no está en línea." },
   "Agente criado, mas ainda não publicado.": { es: "Agente creado, pero todavía no publicado." },
   "Como ele vai se chamar": { es: "Cómo se va a llamar" },

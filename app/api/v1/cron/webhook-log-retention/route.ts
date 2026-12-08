@@ -20,6 +20,7 @@ import { LOTE_PADRAO, podarArquivoDeWebhooks } from "@/lib/channels/retencao-do-
 import { podarHistoricoDeCaptacao } from "@/lib/webhooks/retencao-da-captacao";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (env.INTERNAL_CRON_SECRET) aceitos.push(env.INTERNAL_CRON_SECRET);
   if (env.INTERNAL_SECRET) aceitos.push(env.INTERNAL_SECRET);
 
-  if (aceitos.length === 0 || !provided || !aceitos.includes(provided)) {
+  if (aceitos.length === 0 || !provided || !segredoAceito(provided, aceitos)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 

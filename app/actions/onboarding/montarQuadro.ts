@@ -190,9 +190,17 @@ export type ResultadoDoQuadro =
 export async function aplicarQuadro(formData: FormData): Promise<ResultadoDoQuadro> {
   let ctx;
   try {
-    ctx = await requireOnboardingCtx();
+    ctx = await requireOnboardingCtx({ papelMinimo: "admin" });
   } catch (err) {
-    if (err instanceof OnboardingError) return { ok: false, erro: "Sua sessão expirou. Entre de novo." };
+    if (err instanceof OnboardingError) {
+      return {
+        ok: false,
+        erro:
+          err.code === "forbidden"
+            ? "Só quem administra a empresa pode montar o quadro."
+            : "Sua sessão expirou. Entre de novo.",
+      };
+    }
     throw err;
   }
 
