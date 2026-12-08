@@ -69,15 +69,28 @@ export async function loadRoutingPool(
   }
 
   // Última atribuição recebida (rodízio real, sem coluna de estado).
-  const { data: assignEvents } = await supabase
-    .from("conversation_assignment_events")
-    .select("to_user_id, created_at")
-    .eq("organization_id", organizationId)
-    .in("to_user_id", userIds)
-    .order("created_at", { ascending: false });
+  //
+  // UMA linha por atendente, e não o histórico inteiro: a versão anterior
+  // trazia todos os eventos de todos os disponíveis para usar só o primeiro de
+  // cada um — a cada rodada do worker, numa tabela que só cresce, e cortada
+  // pelo teto de linhas do PostgREST (quem recebeu muito "escondia" a última
+  // vez dos outros). `limit(1)` por pessoa anda no índice
+  // `(organization_id, to_user_id, created_at desc)` (migration 0257).
+  const ultimas = await Promise.all(
+    userIds.map((userId) =>
+      supabase
+        .from("conversation_assignment_events")
+        .select("to_user_id, created_at")
+        .eq("organization_id", organizationId)
+        .eq("to_user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(1),
+    ),
+  );
   const lastAssignedByUser = new Map<string, number>();
-  for (const e of (assignEvents ?? []) as Array<{ to_user_id: string | null; created_at: string }>) {
-    if (e.to_user_id && !lastAssignedByUser.has(e.to_user_id)) {
+  for (const { data } of ultimas) {
+    const e = ((data ?? []) as Array<{ to_user_id: string | null; created_at: string }>)[0];
+    if (e?.to_user_id && !lastAssignedByUser.has(e.to_user_id)) {
       lastAssignedByUser.set(e.to_user_id, new Date(e.created_at).getTime());
     }
   }
