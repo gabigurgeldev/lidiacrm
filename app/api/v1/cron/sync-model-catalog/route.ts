@@ -50,6 +50,7 @@ import {
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { igualEmTempoConstante } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -135,7 +136,7 @@ export async function buscarDaOpenRouter(): Promise<ModeloDaOpenRouter[]> {
 function autorizado(req: NextRequest): boolean {
   const esperado = env.INTERNAL_CRON_SECRET || env.INTERNAL_SECRET;
   if (!esperado) return false; // fail-closed
-  return req.headers.get("authorization") === `Bearer ${esperado}`;
+  return igualEmTempoConstante(req.headers.get("authorization") ?? "", `Bearer ${esperado}`);
 }
 
 async function handler(req: NextRequest): Promise<Response> {

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { GOV_ADMIN, GOV_ORG, columnExists, indexExists, seedGov, sql } from "./gov-helpers";
 
 /**
- * Migration 0257 — busca híbrida, HNSW e versões do material atômicas e podadas.
+ * Migration 0258 — busca híbrida, HNSW e versões do material atômicas e podadas.
  *
  * Medido contra o `baseline.sql` aplicado num Postgres real, que é o que o
  * self-hoster recebe. Cada promessa vem em PAR — o que deve acontecer acontece
@@ -56,15 +56,15 @@ function falha(script: string): string | null {
 function seed(): void {
   sql(`
     insert into public.organizations (id, slug, legal_name, display_name)
-      values ('${ORG_B}', 'inv0257-b', 'Inv 0257 B', 'Inv 0257 B')
+      values ('${ORG_B}', 'inv0258-b', 'Inv 0258 B', 'Inv 0258 B')
       on conflict (id) do nothing;
 
     insert into public.ai_knowledge_sources (id, organization_id, agent_id, source_type, name, status, is_active)
-      values ('${FONTE_BUSCA}', '${GOV_ORG}', null, 'faq', 'Inv0257 busca', 'ready', true),
-             ('${FONTE_B}', '${ORG_B}', null, 'faq', 'Inv0257 outra org', 'ready', true),
-             ('${FONTE_ATIVAR}', '${GOV_ORG}', null, 'faq', 'Inv0257 ativar', 'ready', true),
-             ('${FONTE_DERIVAR}', '${GOV_ORG}', null, 'catalog', 'Inv0257 derivar', 'ready', true),
-             ('${FONTE_PODA}', '${GOV_ORG}', null, 'faq', 'Inv0257 poda', 'ready', true)
+      values ('${FONTE_BUSCA}', '${GOV_ORG}', null, 'faq', 'Inv0258 busca', 'ready', true),
+             ('${FONTE_B}', '${ORG_B}', null, 'faq', 'Inv0258 outra org', 'ready', true),
+             ('${FONTE_ATIVAR}', '${GOV_ORG}', null, 'faq', 'Inv0258 ativar', 'ready', true),
+             ('${FONTE_DERIVAR}', '${GOV_ORG}', null, 'catalog', 'Inv0258 derivar', 'ready', true),
+             ('${FONTE_PODA}', '${GOV_ORG}', null, 'faq', 'Inv0258 poda', 'ready', true)
       on conflict do nothing;
 
     insert into public.ai_knowledge_versions
@@ -93,24 +93,24 @@ function seed(): void {
     -- com o código, num vetor ortogonal. O vetor sozinho nunca o traz no top 5.
     insert into public.ai_chunks
       (organization_id, knowledge_source_id, kb_version_id, position, content, content_hash, token_count, embedding)
-      select '${GOV_ORG}', '${FONTE_BUSCA}', '${V_BUSCA}', g, 'Politica geral de atendimento numero ' || g, 'inv0257-e' || g, 6, ${VETOR_A}
+      select '${GOV_ORG}', '${FONTE_BUSCA}', '${V_BUSCA}', g, 'Politica geral de atendimento numero ' || g, 'inv0258-e' || g, 6, ${VETOR_A}
         from generate_series(1, 30) g;
     insert into public.ai_chunks
       (organization_id, knowledge_source_id, kb_version_id, position, content, content_hash, token_count, embedding)
-      values ('${GOV_ORG}', '${FONTE_BUSCA}', '${V_BUSCA}', 0, 'Código do produto ABC123, tamanho único', 'inv0257-sku', 6, ${VETOR_B}),
-             ('${ORG_B}', '${FONTE_B}', '${V_B}', 0, 'Código ABC123 da OUTRA organização', 'inv0257-b', 6, ${VETOR_A});
+      values ('${GOV_ORG}', '${FONTE_BUSCA}', '${V_BUSCA}', 0, 'Código do produto ABC123, tamanho único', 'inv0258-sku', 6, ${VETOR_B}),
+             ('${ORG_B}', '${FONTE_B}', '${V_B}', 0, 'Código ABC123 da OUTRA organização', 'inv0258-b', 6, ${VETOR_A});
 
     -- Derivar: três produtos na versão ativa.
     insert into public.ai_chunks
       (organization_id, knowledge_source_id, kb_version_id, position, content, content_hash, token_count, embedding, metadata)
-      values ('${GOV_ORG}', '${FONTE_DERIVAR}', '${V_DERIVAR_ATIVA}', 0, 'produto um', 'inv0257-p1', 2, ${VETOR_A}, '{"product_id":"p1"}'),
-             ('${GOV_ORG}', '${FONTE_DERIVAR}', '${V_DERIVAR_ATIVA}', 1, 'produto dois', 'inv0257-p2', 2, ${VETOR_A}, '{"product_id":"p2"}'),
-             ('${GOV_ORG}', '${FONTE_DERIVAR}', '${V_DERIVAR_ATIVA}', 2, 'produto tres', 'inv0257-p3', 2, ${VETOR_A}, '{"product_id":"p3"}');
+      values ('${GOV_ORG}', '${FONTE_DERIVAR}', '${V_DERIVAR_ATIVA}', 0, 'produto um', 'inv0258-p1', 2, ${VETOR_A}, '{"product_id":"p1"}'),
+             ('${GOV_ORG}', '${FONTE_DERIVAR}', '${V_DERIVAR_ATIVA}', 1, 'produto dois', 'inv0258-p2', 2, ${VETOR_A}, '{"product_id":"p2"}'),
+             ('${GOV_ORG}', '${FONTE_DERIVAR}', '${V_DERIVAR_ATIVA}', 2, 'produto tres', 'inv0258-p3', 2, ${VETOR_A}, '{"product_id":"p3"}');
 
     -- Poda: um trecho por versão.
     insert into public.ai_chunks
       (organization_id, knowledge_source_id, kb_version_id, position, content, content_hash, token_count, embedding)
-      select '${GOV_ORG}', '${FONTE_PODA}', v.id, 0, 'trecho da versao ' || v.version_number, 'inv0257-poda' || v.version_number, 3, ${VETOR_A}
+      select '${GOV_ORG}', '${FONTE_PODA}', v.id, 0, 'trecho da versao ' || v.version_number, 'inv0258-poda' || v.version_number, 3, ${VETOR_A}
         from public.ai_knowledge_versions v where v.knowledge_source_id = '${FONTE_PODA}';
   `);
 }
@@ -131,7 +131,7 @@ beforeAll(() => {
   seed();
 });
 
-describe("0257 — schema", () => {
+describe("0258 — schema", () => {
   it("a coluna de texto e o índice GIN existem", () => {
     expect(columnExists("ai_chunks", "tsv")).toBe(true);
     expect(indexExists("ai_chunks_tsv_idx")).toBe(true);
@@ -154,7 +154,7 @@ describe("0257 — schema", () => {
   });
 });
 
-describe("0257 — a busca híbrida", () => {
+describe("0258 — a busca híbrida", () => {
   it("o texto acha o código que o vetor erra", () => {
     const r = buscar(GOV_ORG, [FONTE_BUSCA], ["abc123"]);
     const sku = r.find((l) => l.startsWith("Código do produto ABC123"));
@@ -203,7 +203,7 @@ describe("0257 — a busca híbrida", () => {
   });
 });
 
-describe("0257 — ativar versão é atômico", () => {
+describe("0258 — ativar versão é atômico", () => {
   it("ativa a nova, desativa a anterior e move o ponteiro", () => {
     sql(`select public.fn_ativar_versao_kb('${GOV_ORG}', '${FONTE_ATIVAR}', '${V_ATIVAR_2}');`);
     expect(
@@ -225,7 +225,7 @@ describe("0257 — ativar versão é atômico", () => {
   });
 });
 
-describe("0257 — derivar a versão nova da ativa", () => {
+describe("0258 — derivar a versão nova da ativa", () => {
   it("copia tudo menos o item que mudou, com posições contíguas", () => {
     const n = sql(`select public.fn_derivar_versao_kb('${GOV_ORG}', '${FONTE_DERIVAR}', '${V_DERIVAR_NOVA}', 'product_id', array['p2']);`);
     expect(n).toBe("2");
@@ -252,7 +252,7 @@ describe("0257 — derivar a versão nova da ativa", () => {
   });
 });
 
-describe("0257 — a poda das versões antigas", () => {
+describe("0258 — a poda das versões antigas", () => {
   it("apaga só a versão velha, inativa e fora das duas últimas", () => {
     const apagados = Number(sql(`select public.fn_expurgar_versoes_do_material(7, 1000);`));
     expect(apagados).toBeGreaterThanOrEqual(1);

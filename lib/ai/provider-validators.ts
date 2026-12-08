@@ -90,14 +90,13 @@ export async function validateOpenAIKey(apiKey: string): Promise<ValidationResul
 }
 
 export async function validateGoogleKey(apiKey: string): Promise<ValidationResult> {
-  // Google Generative Language API — listModels com api key em query string é o
-  // único endpoint público de discovery. A key permanece server-side, nunca
-  // chega ao browser, e este request não é logado pelo nosso edge.
+  // Google Generative Language API — a chave vai no header `x-goog-api-key`,
+  // nunca em query string (doutrina: query string vaza em log de proxy).
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
-      apiKey,
-    )}`;
-    const res = await timedFetch(url, { method: "GET" });
+    const res = await timedFetch("https://generativelanguage.googleapis.com/v1beta/models", {
+      method: "GET",
+      headers: { "x-goog-api-key": apiKey },
+    });
     if (res.status === 401 || res.status === 403) {
       return { ok: false, error: "auth_failed_401" };
     }

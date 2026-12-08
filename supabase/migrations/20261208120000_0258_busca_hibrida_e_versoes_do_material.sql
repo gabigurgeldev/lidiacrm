@@ -1,4 +1,4 @@
--- 0257 · Busca híbrida no material + versões do material atômicas e podadas.
+-- 0258 · Busca híbrida no material + versões do material atômicas e podadas.
 --
 -- QUATRO DEFEITOS, UMA MIGRATION (todos no caminho "o agente procura no material"):
 --
@@ -146,7 +146,7 @@ begin
 end $$;
 
 comment on function public.fn_buscar_trechos_hibrido(uuid, uuid[], public.vector, text[], integer, text) is
-  'Candidatos do material ativo por vetor (exato) e por texto (tsvector simple), com a posição em cada lista. Fusão e rerank no chamador (0257). SECURITY DEFINER + filtro programático de organização.';
+  'Candidatos do material ativo por vetor (exato) e por texto (tsvector simple), com a posição em cada lista. Fusão e rerank no chamador (0258). SECURITY DEFINER + filtro programático de organização.';
 
 revoke execute on function public.fn_buscar_trechos_hibrido(uuid, uuid[], public.vector, text[], integer, text) from public, anon;
 grant  execute on function public.fn_buscar_trechos_hibrido(uuid, uuid[], public.vector, text[], integer, text) to authenticated, service_role;

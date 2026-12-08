@@ -53,7 +53,11 @@ export function InviteTeamForm() {
         invitations: emails.map((email) => ({ email, role })),
       });
       if (res && !res.ok) {
-        toast.error(`${t("Falha:")} ${res.error}`);
+        toast.error(
+          res.error === "forbidden"
+            ? t("Só quem administra a empresa pode convidar pessoas.")
+            : `${t("Falha:")} ${res.error}`,
+        );
         return;
       }
       if (res && res.ok && res.undelivered?.length) {

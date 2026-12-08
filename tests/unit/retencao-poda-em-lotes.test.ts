@@ -188,7 +188,9 @@ describe("houveEfeito — as duas direções", () => {
     integracoes_api_apagadas: 0,
     // Sexta poda (migration 0251): histórico da assistente de suporte.
     historico_agente_apagado: 0,
-    // Sétima poda (migration 0257): trechos de versões antigas do material.
+    // Sétima poda (migration 0257): event_log.
+    event_log_apagado: 0,
+    // Oitava poda (migration 0258): trechos de versões antigas do material.
     versoes_do_material_apagadas: 0,
     lotes_espelho: 0,
     espelho_tem_resto: false,
@@ -216,6 +218,10 @@ describe("houveEfeito — as duas direções", () => {
 
   it("apagou histórico da assistente de suporte → audita, pela mesma razão", () => {
     expect(houveEfeito({ ...base, historico_agente_apagado: 1 })).toBe(true);
+  });
+
+  it("apagou evento do event_log → audita, pela mesma razão", () => {
+    expect(houveEfeito({ ...base, event_log_apagado: 1 })).toBe(true);
   });
 
   it("apagou trecho de versão antiga do material → audita, pela mesma razão", () => {

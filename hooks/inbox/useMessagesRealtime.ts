@@ -3,11 +3,13 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useInvalidacaoAgrupada } from "@/hooks/realtime/useInvalidacaoAgrupada";
 import { useRealtimeChannel } from "@/hooks/realtime/useRealtimeChannel";
+import { agendarReleituraDaListaDeConversas } from "@/hooks/inbox/releitura-da-lista-de-conversas";
 import {
   INTERVALO_DO_INBOX_COM_CANAL_ASSINADO_MS,
   useRefetchDeSeguranca,
 } from "@/hooks/realtime/useRefetchDeSeguranca";
 import { apiClient } from "@/lib/api/client";
+import { aplicarAtualizacaoDeMensagem } from "@/lib/inbox/atualizacao-de-mensagem";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import type { Message } from "@/lib/types/messaging";
 
@@ -60,11 +62,37 @@ export function useMessagesRealtime(conversationId: string | null) {
 
   // Agrupado: INSERT, ack e mídia persistida da mesma mensagem chegam em
   // rajada, e cada um relia o hilo E a lista — ver `useInvalidacaoAgrupada`.
-  const onChange = useInvalidacaoAgrupada(
+  // A lista entra na janela COMPARTILHADA com o canal de `conversations`
+  // (a mesma mensagem chega pelos dois) — `agendarReleituraDaListaDeConversas`.
+  const relerSoOHilo = useInvalidacaoAgrupada(
     useCallback(() => {
       if (conversationId) qc.invalidateQueries({ queryKey: ["messages", conversationId] });
-      qc.invalidateQueries({ queryKey: ["conversations"] });
     }, [qc, conversationId]),
+  );
+  const relerHiloELista = useCallback(() => {
+    relerSoOHilo();
+    agendarReleituraDaListaDeConversas(qc);
+  }, [qc, relerSoOHilo]);
+
+  // O ack (2–3 UPDATEs por mensagem enviada) só muda colunas de entrega, que o
+  // próprio evento traz: aplicado no cache, sem reler nada. A lista de
+  // conversas não muda com ack — prévia e ordem vêm do INSERT, e a própria
+  // tabela `conversations` tem canal. Regra em lib/inbox/atualizacao-de-mensagem.ts.
+  const onChange = useCallback(
+    (payload: unknown) => {
+      const p = payload as { eventType?: string; new?: Partial<Message> } | null;
+      if (p?.eventType !== "UPDATE" || !conversationId) {
+        relerHiloELista();
+        return;
+      }
+      const { dados, precisaReler } = aplicarAtualizacaoDeMensagem(
+        qc.getQueryData<{ pages: MessagesResponse[]; pageParams: unknown[] }>(["messages", conversationId]),
+        p.new,
+      );
+      if (dados) qc.setQueryData(["messages", conversationId], dados);
+      if (precisaReler) relerSoOHilo();
+    },
+    [qc, conversationId, relerHiloELista, relerSoOHilo],
   );
 
   const { status: realtimeStatus, ultimaEntrega } = useRealtimeChannel({

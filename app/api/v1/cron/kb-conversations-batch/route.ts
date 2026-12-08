@@ -21,6 +21,7 @@ import { env } from "@/lib/env";
 import { reconciliarModeloDoAcervo } from "@/lib/ai/embeddings/reindexacao";
 import { ingestConversationsBatch } from "@/lib/ai/rag/ingest/conversations";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (cronSecret) accepted.push(cronSecret);
   if (fallbackSecret) accepted.push(fallbackSecret);
 
-  if (accepted.length === 0 || !provided || !accepted.includes(provided)) {
+  if (accepted.length === 0 || !provided || !segredoAceito(provided, accepted)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 

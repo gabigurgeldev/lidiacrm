@@ -32,6 +32,14 @@ export async function regenerateRecoveryCodes(): Promise<RegenerateRecoveryCodes
   const hasFactor = factors?.totp?.some((f) => f.status === "verified");
   if (!hasFactor) return { ok: false, error: "mfa_not_enrolled" };
 
+  // Sessão que só passou pela SENHA não gera códigos. O login grava o cookie
+  // antes de pedir o TOTP, então uma senha roubada já é uma sessão `aal1`
+  // válida — e com ela se geravam 10 códigos novos que, usados em
+  // `useRecoveryCode`, apagam todos os fatores: MFA removido sem nunca ter
+  // passado pela segunda etapa.
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal?.currentLevel !== "aal2") return { ok: false, error: "mfa_required" };
+
   const codes = generateRecoveryCodes();
   const rows = codes.map((c) => ({ user_id: user.id, code_hash: hashRecoveryCode(c) }));
 

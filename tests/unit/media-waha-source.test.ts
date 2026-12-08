@@ -62,6 +62,19 @@ describe("fetchWahaMedia", () => {
     );
   });
 
+  it("recusa caminho fora de /api/files (QR de outra sessão com a chave global)", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      fetchWahaMedia("http://x/api/org_outra_sessao/auth/qr?format=image"),
+    ).rejects.toThrow("waha_media_untrusted_path");
+    await expect(fetchWahaMedia("http://x/api/files/../sessions")).rejects.toThrow(
+      "waha_media_untrusted_path",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("propaga status HTTP de erro", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
     await expect(fetchWahaMedia(`${WAHA_BASE}/api/files/gone.jpg`)).rejects.toThrow(

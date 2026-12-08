@@ -44,7 +44,7 @@ export interface ExecutorDeBusca<T extends { similarity: number }> {
   /** A RPC `fn_buscar_trechos_das_fontes` restrita a um mapa. */
   buscar(fontes: readonly string[], vetor: string, k: number, mapa: string): Promise<T[]>;
   /**
-   * A RPC `fn_buscar_trechos_hibrido` (0257): candidatos do vetor E do texto,
+   * A RPC `fn_buscar_trechos_hibrido` (0258): candidatos do vetor E do texto,
    * com a posição em cada lista. Quando o executor a oferece, a busca é híbrida
    * — fusão RRF e rerank — e o resultado já sai CORTADO (`cortado: true`).
    */

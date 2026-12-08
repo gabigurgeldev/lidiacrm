@@ -162,7 +162,7 @@ test.describe("webhooks & automações — fluxo completo", () => {
 
       await ruleSheet.getByRole("combobox").first().click();
       await page
-        .getByRole("option", { name: "Quando entrar um contato novo (webhook)" })
+        .getByRole("option", { name: "Quando entrar um lead novo no Kanban" })
         .click();
 
       await ruleSheet.getByRole("combobox").filter({ hasText: "Adicionar ação" }).click();

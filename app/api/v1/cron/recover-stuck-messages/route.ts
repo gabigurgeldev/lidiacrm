@@ -17,6 +17,8 @@
  *
  *   - marca `failed` toda outbound `sending` mais velha que 5 min (o prazo do
  *     `CLAUDE.md`), gravando `error_code`/`error_message` para quem investigar;
+ *   - idem para a `queued` digitada por gente (`sent_via='user'`), com
+ *     `error_code='send_not_started'` — a da IA tem dono e fica de fora;
  *   - emite `message.failed` por mensagem, como manda a regra W-12. Não dá para
  *     contar com o trigger: `trg_messages_emit_event` é AFTER **INSERT**, então
  *     mudança de status não emite nada — o evento que a regra promete só existe
@@ -43,6 +45,7 @@ import { audit } from "@/lib/audit";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -84,94 +87,133 @@ export async function recoverStuckMessages(
   // O corte é por `created_at`, como a regra W-12 escreve — e não por `sent_at`,
   // que é o campo que o caminho de envio reescreve. Medir a idade pela coluna
   // que outro código atualiza faria a mensagem rejuvenescer e escapar do cron.
-  const { data, error } = await admin
-    .from("messages")
-    .select("id, organization_id, conversation_id, created_at, sent_via")
-    .eq("direction", "outbound")
-    .eq("status", "sending")
-    .lt("created_at", cutoff)
-    .limit(SCAN_LIMIT);
+  //
+  // DUAS filas sem dono:
+  //  - `sending` de qualquer origem: o envio começou e nunca confirmou;
+  //  - `queued` digitada por GENTE (`sent_via='user'`): o envio da tela roda
+  //    dentro da própria requisição, e a mensagem nasce `queued`. Se a
+  //    requisição morre no meio (deploy, OOM, timeout do proxy), ou o canal
+  //    responde "não configurado", nada mais a tira dali — medido em produção:
+  //    mensagens de atendente paradas em `queued` havia semanas, parecendo "a
+  //    caminho" na tela. A `queued` da IA fica de fora: o agent-engine reagenda
+  //    as dele (`SEND_QUEUED_RETRY_MS`), e falhá-la perderia mensagem que ia sair.
+  const FILAS = [
+    { status: "sending", sentVia: null, codigo: "send_timeout" },
+    { status: "queued", sentVia: "user", codigo: "send_not_started" },
+  ] as const;
 
-  if (error) throw new Error(`query_failed: ${error.message}`);
+  const vistas = new Set<string>();
+  const presasPorFila: Array<{ fila: (typeof FILAS)[number]; mensagens: StuckMessage[] }> = [];
+  for (const fila of FILAS) {
+    let consulta = admin
+      .from("messages")
+      .select("id, organization_id, conversation_id, created_at, sent_via")
+      .eq("direction", "outbound")
+      .eq("status", fila.status);
+    if (fila.sentVia) consulta = consulta.eq("sent_via", fila.sentVia);
+    const { data, error } = await consulta.lt("created_at", cutoff).limit(SCAN_LIMIT);
+    if (error) throw new Error(`query_failed: ${error.message}`);
+    const mensagens = ((data ?? []) as StuckMessage[]).filter((m) => {
+      if (vistas.has(m.id)) return false;
+      vistas.add(m.id);
+      return true;
+    });
+    if (mensagens.length) presasPorFila.push({ fila, mensagens });
+  }
 
-  const stuck = (data ?? []) as StuckMessage[];
-  if (stuck.length === 0) return { scanned: 0, failed: 0, organizations: 0 };
-
-  const porOrg = new Map<string, StuckMessage[]>();
-  for (const m of stuck) porOrg.set(m.organization_id, [...(porOrg.get(m.organization_id) ?? []), m]);
+  if (vistas.size === 0) return { scanned: 0, failed: 0, organizations: 0 };
 
   let marcadas = 0;
-  const orgsComAviso: string[] = [];
+  // Aviso UM por organização por rodada, somando as duas filas.
+  const marcadasPorOrg = new Map<string, { n: number; conversationId: string | null }>();
 
-  for (const [orgId, mensagens] of porOrg) {
-    // O `.eq("status","sending")` no UPDATE É o claim atômico: se o envio
-    // concluiu entre o SELECT e o UPDATE (corrida real — o ack pode chegar a
-    // qualquer momento), a linha já não está `sending` e não é tocada. Sem
-    // isso, este cron marcaria como falha uma mensagem que o cliente recebeu.
-    const { data: updated, error: updErr } = await admin
-      .from("messages")
-      .update({
-        status: "failed",
-        error_code: "send_timeout",
-        error_message: `Envio não confirmado em ${STUCK_AFTER_MS / 60000} min — marcada como falha por recover-stuck-messages.`,
-        updated_at: now.toISOString(),
-      })
-      .in(
-        "id",
-        mensagens.map((m) => m.id),
-      )
-      .eq("organization_id", orgId)
-      .eq("status", "sending")
-      .select("id");
+  for (const { fila, mensagens: daFila } of presasPorFila) {
+    const porOrg = new Map<string, StuckMessage[]>();
+    for (const m of daFila)
+      porOrg.set(m.organization_id, [...(porOrg.get(m.organization_id) ?? []), m]);
 
-    if (updErr) {
-      logger.error("[recover-stuck-messages] update falhou", {
-        error: updErr.message,
-        organization_id: orgId,
-        requestId,
+    for (const [orgId, mensagens] of porOrg) {
+      // O `.eq("status", fila.status)` no UPDATE É o claim atômico: se o envio
+      // concluiu entre o SELECT e o UPDATE (corrida real — o ack pode chegar a
+      // qualquer momento), a linha já não está `sending` e não é tocada. Sem
+      // isso, este cron marcaria como falha uma mensagem que o cliente recebeu.
+      const { data: updated, error: updErr } = await admin
+        .from("messages")
+        .update({
+          status: "failed",
+          error_code: fila.codigo,
+          error_message:
+            fila.status === "sending"
+              ? `Envio não confirmado em ${STUCK_AFTER_MS / 60000} min — marcada como falha por recover-stuck-messages.`
+              : `O envio não chegou a sair em ${STUCK_AFTER_MS / 60000} min. Confira a conexão do número e envie de novo.`,
+          updated_at: now.toISOString(),
+        })
+        .in(
+          "id",
+          mensagens.map((m) => m.id),
+        )
+        .eq("organization_id", orgId)
+        .eq("status", fila.status)
+        .select("id");
+
+      if (updErr) {
+        logger.error("[recover-stuck-messages] update falhou", {
+          error: updErr.message,
+          organization_id: orgId,
+          requestId,
+        });
+        continue;
+      }
+
+      const marcadasAgora = (updated ?? []) as { id: string }[];
+      const n = marcadasAgora.length;
+      if (n === 0) continue; // outra rodada (ou o ack) chegou primeiro
+      marcadas += n;
+      const antes = marcadasPorOrg.get(orgId);
+      marcadasPorOrg.set(orgId, {
+        n: (antes?.n ?? 0) + n,
+        conversationId: antes?.conversationId ?? mensagens[0]?.conversation_id ?? null,
       });
-      continue;
+
+      // W-12 promete o evento `message.failed`. O trigger não serve: ele é AFTER
+      // INSERT, então mudar o status não emite nada. Só as linhas que ESTE tick
+      // realmente marcou — emitir pelas que a corrida levou seria evento de uma
+      // falha que não houve.
+      const porMensagem = new Map(mensagens.map((m) => [m.id, m]));
+      await Promise.all(
+        marcadasAgora.map(({ id }) =>
+          admin
+            .rpc(
+              "emit_event" as never,
+              {
+                p_event_type: "message.failed",
+                p_entity_kind: "message",
+                p_entity_id: id,
+                p_payload: {
+                  message_id: id,
+                  conversation_id: porMensagem.get(id)?.conversation_id ?? null,
+                  reason: fila.codigo,
+                  stuck_after_ms: STUCK_AFTER_MS,
+                },
+                p_metadata: { source: "recover-stuck-messages", request_id: requestId },
+                p_organization_id: orgId,
+              } as never,
+            )
+            .then(({ error: emitErr }: { error: { message: string } | null }) => {
+              if (emitErr) {
+                logger.warn("[recover-stuck-messages] emit message.failed falhou", {
+                  error: emitErr.message,
+                  message_id: id,
+                  requestId,
+                });
+              }
+            }),
+        ),
+      );
     }
+  }
 
-    const marcadasAgora = (updated ?? []) as { id: string }[];
-    const n = marcadasAgora.length;
-    if (n === 0) continue; // outra rodada (ou o ack) chegou primeiro
-    marcadas += n;
-    orgsComAviso.push(orgId);
-
-    // W-12 promete o evento `message.failed`. O trigger não serve: ele é AFTER
-    // INSERT, então mudar o status não emite nada. Só as linhas que ESTE tick
-    // realmente marcou — emitir pelas que a corrida levou seria evento de uma
-    // falha que não houve.
-    const porMensagem = new Map(mensagens.map((m) => [m.id, m]));
-    await Promise.all(
-      marcadasAgora.map(({ id }) =>
-        admin
-          .rpc("emit_event" as never, {
-            p_event_type: "message.failed",
-            p_entity_kind: "message",
-            p_entity_id: id,
-            p_payload: {
-              message_id: id,
-              conversation_id: porMensagem.get(id)?.conversation_id ?? null,
-              reason: "send_timeout",
-              stuck_after_ms: STUCK_AFTER_MS,
-            },
-            p_metadata: { source: "recover-stuck-messages", request_id: requestId },
-            p_organization_id: orgId,
-          } as never)
-          .then(({ error: emitErr }: { error: { message: string } | null }) => {
-            if (emitErr) {
-              logger.warn("[recover-stuck-messages] emit message.failed falhou", {
-                error: emitErr.message,
-                message_id: id,
-                requestId,
-              });
-            }
-          }),
-      ),
-    );
-
+  for (const [orgId, { n, conversationId }] of marcadasPorOrg) {
     // Um aviso por org por rodada, não um por mensagem: quando um worker cai, o
     // que trava não é uma mensagem, é o envio inteiro — N avisos idênticos
     // enterrariam a Central de avisos exatamente no dia em que ela mais precisa
@@ -181,15 +223,13 @@ export async function recoverStuckMessages(
       kind: "message_send_stuck",
       severity: "critical",
       title:
-        n === 1
-          ? "Uma resposta não chegou ao cliente"
-          : `${n} respostas não chegaram ao cliente`,
+        n === 1 ? "Uma resposta não chegou ao cliente" : `${n} respostas não chegaram ao cliente`,
       body:
         `Ficaram mais de ${STUCK_AFTER_MS / 60000} minutos aguardando envio e foram marcadas como falha. ` +
         `Verifique se a conexão do WhatsApp está ativa e se o worker de envio está rodando. ` +
         `Nada foi reenviado automaticamente — reenviar sem saber a causa arrisca mandar a mesma mensagem duas vezes.`,
       ref_kind: "conversation",
-      ref_id: mensagens[0]?.conversation_id ?? null,
+      ref_id: conversationId,
     });
     if (inboxErr) {
       // O aviso é o que torna a falha visível; perdê-lo em silêncio recriaria o
@@ -202,7 +242,7 @@ export async function recoverStuckMessages(
     }
   }
 
-  return { scanned: stuck.length, failed: marcadas, organizations: orgsComAviso.length };
+  return { scanned: vistas.size, failed: marcadas, organizations: marcadasPorOrg.size };
 }
 
 async function handle(req: NextRequest): Promise<Response> {
@@ -211,7 +251,7 @@ async function handle(req: NextRequest): Promise<Response> {
   const auth = req.headers.get("authorization") ?? "";
   const provided = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length).trim() : "";
   const accepted = [env.INTERNAL_CRON_SECRET, env.INTERNAL_SECRET].filter(Boolean);
-  if (accepted.length === 0 || !provided || !accepted.includes(provided)) {
+  if (accepted.length === 0 || !provided || !segredoAceito(provided, accepted)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 

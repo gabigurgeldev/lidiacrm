@@ -27,6 +27,7 @@ import { vencePropostasDeDado } from "@/lib/contacts/proposta-de-dado";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ async function handle(req: NextRequest): Promise<Response> {
   const auth = req.headers.get("authorization") ?? "";
   const provided = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length).trim() : "";
   const accepted = [env.INTERNAL_CRON_SECRET, env.INTERNAL_SECRET].filter(Boolean);
-  if (accepted.length === 0 || !provided || !accepted.includes(provided)) {
+  if (accepted.length === 0 || !provided || !segredoAceito(provided, accepted)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
 

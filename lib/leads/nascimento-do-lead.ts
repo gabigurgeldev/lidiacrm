@@ -226,6 +226,75 @@ export async function garantirLeadDaConversa(
     return { criado: false, motivo: "erro", detalhe: error?.message.slice(0, 120) };
   }
 
+  // 4b · DESEMPATE DA RAJADA.
+  //
+  // O passo 2 (já existe?) e o insert não são atômicos: duas mensagens do mesmo
+  // contato processadas ao mesmo tempo — rajada de áudio + texto, reentrega do
+  // webhook — passavam as duas pelo passo 2 e abriam dois ou três cards.
+  //
+  // Índice único não serve: o mesmo contato pode ter lead aberto em OUTRO funil
+  // (posto à mão pelo kanban), e o produto permite. Lock exigiria levar o
+  // insert para dentro de uma função SQL. Aqui, depois do insert, o lead aberto
+  // MAIS ANTIGO do contato vence (desempate por id); se não for o nosso, o
+  // nosso acabou de nascer, ainda não tem atividade nem evento, e sai.
+  // Os concorrentes fazem a mesma conta e chegam ao mesmo vencedor.
+  const { data: vencedor } = await db
+    .from("crm_leads")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("contact_id", contactId)
+    .eq("status", "open")
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (vencedor && (vencedor as { id: string }).id !== (lead.id as string)) {
+    const { error: delErr } = await db
+      .from("crm_leads")
+      .delete()
+      .eq("organization_id", organizationId)
+      .eq("id", lead.id as string);
+    if (delErr) {
+      logger.warn("nascimento-do-lead: card duplicado da rajada não foi removido", {
+        organization_id: organizationId,
+        lead_id: lead.id as string,
+        error: delErr.message.slice(0, 120),
+      });
+    } else {
+      return { criado: false, motivo: "ja_existe" };
+    }
+  }
+
+  // 4c · o EVENTO `lead.created`.
+  //
+  // O trigger `fn_emit_event_on_lead_change` deixou de emitir no INSERT (o
+  // `createLeadHandler` emite com `entity_kind='crm_lead'`, que o motor de
+  // regras exige). Este insert não passa pelo handler, então o lead que nasce
+  // do WhatsApp — a maior parte dos leads — nunca disparava fluxo, regra ou
+  // webhook de saída "quando um lead é criado". Mesmo formato do handler.
+  const { error: emitErr } = await db.rpc("emit_event" as never, {
+    p_event_type: "lead.created",
+    p_entity_kind: "crm_lead",
+    p_entity_id: lead.id as string,
+    p_payload: {
+      pipeline_id: destino.pipelineId,
+      stage_id: destino.stageId,
+      title: titulo,
+      contact_id: contactId,
+      source: rotuloDeAnuncio ? contato!.source : "whatsapp",
+    },
+    p_metadata: { source_module: "canal.ingest", conversation_id: conversationId },
+    p_organization_id: organizationId,
+  } as never);
+  if (emitErr) {
+    // O card existe; sem o evento, só a automação "ao criar lead" não roda.
+    logger.warn("nascimento-do-lead: lead.created não emitido", {
+      organization_id: organizationId,
+      lead_id: lead.id as string,
+      error: emitErr.message.slice(0, 120),
+    });
+  }
+
   // 5 · o registro, pelo EMISSOR CANÔNICO — não por insert cru.
   //
   // `emitLeadActivity` existe porque há vários escritores da timeline e o tipo

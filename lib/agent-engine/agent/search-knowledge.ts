@@ -100,7 +100,7 @@ export async function searchKnowledge(
     // (`buscarPorMapa`) — durante uma troca de modelo de embedding, parte do
     // acervo ainda está no modelo antigo e precisa continuar sendo achada.
     //
-    // Desde a 0257 o caminho por materiais é HÍBRIDO (vetor + texto, fusão RRF
+    // Desde a 0258 o caminho por materiais é HÍBRIDO (vetor + texto, fusão RRF
     // e rerank da OpenRouter) e devolve o conjunto já cortado. O corte por
     // limiar abaixo só vale no caminho legado.
     const porMateriais = usaFontes

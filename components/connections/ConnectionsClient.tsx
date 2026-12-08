@@ -595,6 +595,7 @@ function QrDialog({
   useEffect(() => {
     if (!wahaConfigured) return;
     let cancelled = false;
+    let iv: ReturnType<typeof setInterval> | null = null;
     const poll = async () => {
       try {
         const res = await apiClient.get<{ data: { status: string } }>(
@@ -603,19 +604,25 @@ function QrDialog({
         if (cancelled) return;
         const s = res.data.status;
         setStatus(s);
-        if (s === "WORKING" && !done.current) {
-          done.current = true;
-          onConnected();
+        if (s === "WORKING") {
+          // Conectou: o poll de 3 s não tem mais o que esperar. Seguia
+          // perguntando enquanto o diálogo ficasse aberto.
+          if (iv) clearInterval(iv);
+          iv = null;
+          if (!done.current) {
+            done.current = true;
+            onConnected();
+          }
         }
       } catch {
         // erro transitório de rede — o próximo tick tenta de novo
       }
     };
+    iv = setInterval(poll, 3000);
     void poll();
-    const iv = setInterval(poll, 3000);
     return () => {
       cancelled = true;
-      clearInterval(iv);
+      if (iv) clearInterval(iv);
     };
   }, [sessionId, wahaConfigured, onConnected]);
 

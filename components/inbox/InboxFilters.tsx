@@ -97,7 +97,8 @@ interface Props {
 export function InboxFilters({ value, onChange }: Props) {
   const t = useT();
   const [searchInput, setSearchInput] = useState(value.search);
-  const { data: channels } = useChannelSessions({ refetchInterval: 30_000 });
+  // 1 min: a lista de números só alimenta o seletor, e número novo é raro.
+  const { data: channels } = useChannelSessions({ refetchInterval: 60_000 });
   const { activeOrg } = useAuth();
   // O filtro é por tag do CONTATO, e as opções são o catálogo (migration 0248):
   // a mesma lista, com a mesma cor, que o atendente usa para aplicar a tag.

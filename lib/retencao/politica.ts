@@ -112,7 +112,18 @@ export const RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO = 90;
 export const RETENCAO_HISTORICO_AGENTE_DIAS_PISO = 30;
 
 /**
- * Trechos de versões ANTIGAS do material (migration 0257).
+ * Eventos terminais (`done`/`dead`) do event_log (migration 0257).
+ *
+ * Piso de 90 dias porque é a janela mais longa que uma tela lê do event_log
+ * (Uso de IA conta handoffs de até 90 dias). `pending` abandonado há mais de 30
+ * dias também sai — regra fixa no corpo da função. Sem knob de ambiente: o
+ * piso e o padrão moram em `fn_podar_event_log`.
+ */
+export const RETENCAO_EVENT_LOG_DIAS_PADRAO = 90;
+export const RETENCAO_EVENT_LOG_DIAS_PISO = 90;
+
+/**
+ * Trechos de versões ANTIGAS do material (migration 0258).
  *
  * Cada reindexação cria uma versão nova e deixava os trechos da anterior para
  * sempre — o material de uma loja crescia a cada sincronização, na mesma cota de

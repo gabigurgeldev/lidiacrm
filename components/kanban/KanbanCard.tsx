@@ -14,6 +14,7 @@ import { OwnerBadge, ownerInitials } from "./OwnerBadge";
 import { TagChip } from "@/components/tags/TagChip";
 import { PALETA_DE_TAGS } from "@/lib/tags/normalizar";
 import { formatarReais } from "@/lib/kanban/dinheiro";
+import { hojeNoCalendarioLocal } from "@/lib/kanban/filters";
 import { CalendarX, CalendarBlank, HourglassMedium, Trophy, XCircle } from "@/lib/ui/icons";
 
 interface KanbanCardProps {
@@ -48,7 +49,8 @@ export function previsaoDeFechamento(
 ): { texto: string; atrasada: boolean } | null {
   if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
   const [, mes, dia] = data.split("-");
-  const hojeIso = hoje.toISOString().slice(0, 10);
+  // O dia do relógio de quem olha, não o de UTC — ver `hojeNoCalendarioLocal`.
+  const hojeIso = hojeNoCalendarioLocal(hoje);
   return { texto: `${dia}/${mes}`, atrasada: data < hojeIso };
 }
 

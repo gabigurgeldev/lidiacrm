@@ -119,14 +119,30 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   };
 
   const sigHeader = req.headers.get("x-deskcomm-signature");
-  // secret cifrado at-rest (migration 0041). Decrypt falhou (chave da GUC
-  // ausente/trocada)? Precedente WAHA: pula a validação em vez de derrubar a
-  // captação — secret aqui é defesa opcional, não gate de disponibilidade.
+  // secret cifrado at-rest (migration 0041).
+  //
+  // Decrypt falhou (chave da GUC ausente/trocada) ⇒ RECUSA. Antes a rota pulava
+  // a validação e aceitava o lead: quem cadastrou um segredo justamente para
+  // não receber lead forjado passava a receber, em silêncio, depois de uma
+  // troca de chave. Fonte SEM segredo continua aceitando sem assinatura — é o
+  // contrato dela. O WAHA segue outra regra (`lib/waha/webhook-auth.ts`)
+  // porque o WAHA Core não assina; aqui quem envia é o sistema do cliente.
   let sourceSecret: string | null = null;
-  let hmacSkipped = false;
   if (source.secret_encrypted) {
     sourceSecret = await decryptWebhookSecret(admin, source.secret_encrypted as unknown as string);
-    if (sourceSecret === null) hmacSkipped = true;
+    if (sourceSecret === null) {
+      logger.error("[webhooks.in] segredo da fonte não decifrou — captação recusada", {
+        request_id: requestId,
+        webhook_source_id: source.id,
+      });
+      await registrarCaptacao(admin, {
+        ...fonteDaCaptacao,
+        ...origemDaCaptacao,
+        outcome: "recusado",
+        rejectReason: "assinatura_invalida",
+      });
+      return fail("unauthenticated", "secret_unavailable", 401, { requestId });
+    }
   }
   const validSignature = sourceSecret ? verifyInboundSignature(rawBody, sigHeader, sourceSecret) : null;
   if (sourceSecret && !validSignature) {
@@ -161,10 +177,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     raw_body: rawBody,
     payload_parsed: payload,
     signature_header: sigHeader ?? null,
-    // hmacSkipped (decrypt indisponível) conta como "não validado mas aceito",
-    // igual ao webhook WAHA — o feed da UI não pinta de vermelho.
+    // Fonte sem segredo: não há o que validar, e o feed não pinta de vermelho.
     valid_signature: validSignature ?? true,
-    event_type: hmacSkipped ? "lead_capture.received_hmac_skipped" : "lead_capture.received",
+    event_type: "lead_capture.received",
     external_id: null,
     status: "received",
     attempts: 0,

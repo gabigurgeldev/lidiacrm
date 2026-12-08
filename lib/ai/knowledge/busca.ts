@@ -75,7 +75,7 @@ export async function buscarConhecimento(
   // A pergunta é embedada no MAPA de cada material: durante uma troca de
   // modelo, parte do acervo ainda está no antigo (ver `buscar-por-mapa.ts`).
   //
-  // Busca HÍBRIDA (0257): vetor + texto, fusão e rerank — a mesma do agente,
+  // Busca HÍBRIDA (0258): vetor + texto, fusão e rerank — a mesma do agente,
   // para humano e IA continuarem recebendo a mesma resposta sobre o mesmo
   // acervo. O resultado já vem cortado; o `filter` abaixo só vale no caminho
   // antigo (`cortado: false`).
