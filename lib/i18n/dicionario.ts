@@ -3140,7 +3140,7 @@ export const DICIONARIO: Traducoes = {
   "Tags do contato": { es: "Etiquetas del contacto" },
   "Veio de anúncio (valor: ad)": { es: "Vino de un anuncio (valor: ad)" },
   "Tag adicionada": { es: "Etiqueta agregada" },
-  "Quando entrar um contato novo (webhook)": { es: "Cuando entre un contacto nuevo (webhook)" },
+  "Quando entrar um lead novo no Kanban": { es: "Cuando entre un lead nuevo en el Kanban" },
   "Quando um lead mudar de etapa": { es: "Cuando un lead cambie de etapa" },
   "Quando chegar mensagem no WhatsApp": { es: "Cuando llegue un mensaje por WhatsApp" },
   "Quando um lead ganhar uma tag": { es: "Cuando un lead reciba una etiqueta" },

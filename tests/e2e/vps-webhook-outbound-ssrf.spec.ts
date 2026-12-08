@@ -127,7 +127,7 @@ test.describe("J6.8 — anti-SSRF do outbound call_webhook (real, ponta a ponta)
       const ruleSheet = page.getByRole("dialog");
       await ruleSheet.locator("#rule-name").fill(RULE_NAME);
       await ruleSheet.getByRole("combobox").first().click();
-      await page.getByRole("option", { name: "Quando entrar um contato novo (webhook)" }).click();
+      await page.getByRole("option", { name: "Quando entrar um lead novo no Kanban" }).click();
       await ruleSheet.getByRole("combobox").filter({ hasText: "Adicionar ação" }).click();
       await page.getByRole("option", { name: "Avisar outro sistema (webhook)" }).click();
       await ruleSheet.getByPlaceholder("https://meusistema.com/webhook").fill(receiverUrl);

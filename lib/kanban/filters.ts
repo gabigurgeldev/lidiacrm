@@ -66,8 +66,23 @@ export function tagsDoLead(l: Pick<Lead, "tags" | "contact_tags">): string[] {
   return [...new Set(todas)];
 }
 
-export function applyFilters(leads: Lead[], f: LeadFilters): Lead[] {
-  const today = new Date().toISOString().slice(0, 10);
+/**
+ * O dia de HOJE no relógio de quem olha, `YYYY-MM-DD`.
+ *
+ * `expected_close_date` é uma data sem hora ("fecha dia 10"), e "atrasado" é
+ * passar desse dia no calendário da pessoa. O código usava
+ * `toISOString().slice(0, 10)` — o dia em UTC —, e às 21h de Brasília já é o dia
+ * seguinte em UTC: todo card com fechamento previsto para hoje aparecia
+ * "atrasado" à noite, e o filtro "Só atrasados" o incluía.
+ */
+export function hojeNoCalendarioLocal(agora: Date = new Date()): string {
+  const mm = String(agora.getMonth() + 1).padStart(2, "0");
+  const dd = String(agora.getDate()).padStart(2, "0");
+  return `${agora.getFullYear()}-${mm}-${dd}`;
+}
+
+export function applyFilters(leads: Lead[], f: LeadFilters, agora: Date = new Date()): Lead[] {
+  const today = hojeNoCalendarioLocal(agora);
   const search = f.search?.trim().toLowerCase() ?? "";
 
   return leads.filter((l) => {

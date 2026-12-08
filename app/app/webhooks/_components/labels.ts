@@ -15,7 +15,7 @@ export type ActionType =
   | "start_message_flow";
 
 export const TRIGGER_LABELS: Record<TriggerEvent, string> = {
-  "lead.created": "Quando entrar um contato novo (webhook)",
+  "lead.created": "Quando entrar um lead novo no Kanban",
   "lead.stage_changed": "Quando um lead mudar de etapa",
   "message.received": "Quando chegar mensagem no WhatsApp",
   "lead.tag_added": "Quando um lead ganhar uma tag",

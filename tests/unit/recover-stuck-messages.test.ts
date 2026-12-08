@@ -205,4 +205,44 @@ describe("recover-stuck-messages", () => {
     expect(chamadas.filter((c) => c.tabela === "rpc:emit_event")).toEqual([]);
     expect(r).toEqual({ scanned: 1, failed: 0, organizations: 0 });
   });
+  it("também varre a queued digitada por gente — e só ela", async () => {
+    const { client, chamadas } = clientDuble([]);
+    await recoverStuckMessages(client as never, AGORA, "req-7");
+
+    const buscas = chamadas.filter((c) => c.tabela === "messages" && c.op === "select");
+    expect(buscas).toHaveLength(2);
+    const daFila = buscas.find((b) => b.filtros["eq:status"] === "queued");
+    expect(daFila?.filtros["eq:sent_via"], "a queued da IA tem dono: o agent-engine reagenda").toBe(
+      "user",
+    );
+    expect(daFila?.filtros["eq:direction"]).toBe("outbound");
+    expect(daFila?.filtros["lt:created_at"]).toBe(
+      new Date(AGORA.getTime() - STUCK_AFTER_MS).toISOString(),
+    );
+  });
+
+  it("queued humana presa: claim em status=queued e código próprio", async () => {
+    // Dublê que só devolve a presa na busca de `queued`.
+    const humana = presa({ id: "bbbbbbbb-0000-4000-8000-000000000001", sent_via: "user" });
+    const { client, chamadas } = clientDuble([humana]);
+    const original = client.from.bind(client);
+    let buscas = 0;
+    client.from = (tabela: string) => {
+      const cadeia = original(tabela) as Record<string, (...a: unknown[]) => unknown>;
+      if (tabela !== "messages") return cadeia;
+      const limit = cadeia.limit!;
+      cadeia.limit = (...a: unknown[]) => {
+        buscas += 1;
+        return buscas === 1 ? Promise.resolve({ data: [], error: null }) : limit(...a);
+      };
+      return cadeia;
+    };
+    const r = await recoverStuckMessages(client as never, AGORA, "req-8");
+
+    const upd = chamadas.find((c) => c.op === "update");
+    expect(upd?.filtros["eq:status"]).toBe("queued");
+    expect(upd?.valores?.error_code).toBe("send_not_started");
+    expect(r).toEqual({ scanned: 1, failed: 1, organizations: 1 });
+    expect(chamadas.filter((c) => c.tabela === "agent_inbox_items")).toHaveLength(1);
+  });
 });

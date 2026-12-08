@@ -24,8 +24,9 @@ export const triggerLeadCreated: FlowNodeDefinition<Record<string, never>> = {
   category: "trigger",
   rotulo: "Quando um lead é criado",
   descricao: "Começa o fluxo toda vez que um lead novo entra no Kanban.",
-  // `lead.created` já é emitido pelo trigger Postgres `fn_emit_event_on_lead_change`.
-  // Nada de novo a emitir: o barramento existe, faltava quem escutasse.
+  // `lead.created` é emitido por quem cria o lead: `createLeadHandler` (tela,
+  // API, webhook de entrada, kanban) e `garantirLeadDaConversa` (WhatsApp).
+  // O trigger `fn_emit_event_on_lead_change` deixou de emitir no INSERT.
   eventos: ["lead.created"],
   configSchema: z.strictObject({}),
   branches: () => [ramoPadrao("Começa aqui")],

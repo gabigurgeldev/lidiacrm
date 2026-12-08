@@ -64,6 +64,7 @@ Estas telas cuidam da **sua** conta, não da empresa. Em **Perfil** você muda s
 - **Perdi o celular com o autenticador.** Na tela do código, clique em **Perdi acesso ao autenticador** e use um dos códigos de recuperação. Cada código vale uma vez.
 - **Não consigo desligar a verificação em duas etapas.** Quando ela é obrigatória para administradores da empresa, não dá para desligar na sua conta. Um administrador pode mudar a regra em **Exigir de quem administra**.
 - **E-mail aparece desligado nas notificações.** O aviso por e-mail ainda não está disponível. Use In-app e Push.
+- **Sou avisado quando me transferem uma conversa?** Sim. Com o Push ligado em **Configurações › Notificações**, quem recebe a conversa ganha um aviso que abre direto nela.
 - **O Push não aparece com a aba fechada.** Em algumas instalações os avisos só aparecem com o site aberto numa aba.
 - **Não ouço o som de aviso.** Confira se **Tocar som quando chegar mensagem ou lead novo** está ligado em **Configurações › Notificações** e clique em **Testar som**. O navegador só libera som depois do primeiro clique na página: depois de abrir o sistema, clique em qualquer lugar uma vez. Confira também o volume do computador.
 - **Tenho várias abas abertas e o som toca uma vez só.** É de propósito: o aviso toca numa aba só, para não repetir.

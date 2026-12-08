@@ -51,7 +51,7 @@ Conexões tem as abas **Números por QR**, **API Oficial (Meta)** e **Provedor p
 ### Criar uma automação
 1. Na aba **Automações**, clique em **Nova automação**.
 2. Monte em três passos:
-   - **QUANDO** — o gatilho: "Quando entrar um contato novo (webhook)", "Quando um lead mudar de etapa", "Quando chegar mensagem no WhatsApp", "Quando um lead ganhar uma tag" ou "Quando um contato ganhar uma tag".
+   - **QUANDO** — o gatilho: "Quando entrar um lead novo no Kanban", "Quando um lead mudar de etapa", "Quando chegar mensagem no WhatsApp", "Quando um lead ganhar uma tag" ou "Quando um contato ganhar uma tag".
    - **SE (opcional)** — uma condição para filtrar.
    - **ENTÃO** — uma ou mais ações: "Criar/mover lead no Kanban", "Enviar mensagem no WhatsApp", "Mensagem escrita pela IA", "Adicionar tag", "Atribuir a um atendente", "Avisar outro sistema (webhook)" ou "Iniciar fluxo de mensagem".
 3. Clique em **Criar automação** e depois em **Ligar**.

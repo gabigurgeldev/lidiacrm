@@ -998,7 +998,28 @@ export async function sendMessageHandler(
     if (silenceUntil) conversationUpdate.bot_silenced_until = silenceUntil;
   }
 
-  await supabase.from("conversations").update(conversationUpdate).eq("id", c.id);
+  const { error: erroConversa } = await supabase
+    .from("conversations")
+    .update(conversationUpdate)
+    .eq("id", c.id);
+  if (erroConversa) {
+    console.error("[messages.send] não consegui atualizar a conversa", erroConversa.message);
+    // O silêncio da IA é a parte que NÃO pode se perder: sem ele, o agente
+    // responde por cima da atendente que acabou de falar com o cliente. A
+    // mensagem já saiu por este usuário nesta conversa (o envio passou pela
+    // autorização acima), então gravar o silêncio pelo admin — escopado pela
+    // organização da própria conversa — não amplia o que ele pode fazer.
+    if (conversationUpdate.bot_silenced_until) {
+      const { error: erroSilencio } = await createAdminClient()
+        .from("conversations")
+        .update({ bot_silenced_until: conversationUpdate.bot_silenced_until })
+        .eq("id", c.id)
+        .eq("organization_id", c.organization_id);
+      if (erroSilencio) {
+        console.error("[messages.send] silêncio da IA não gravado", erroSilencio.message);
+      }
+    }
+  }
 
   // Envio pelo CRM não passa por `fn_mark_conversation_message` — carimba o
   // contato aqui para /app/contacts refletir a resposta (migration 0162).
