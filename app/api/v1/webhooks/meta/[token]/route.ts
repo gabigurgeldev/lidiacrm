@@ -24,6 +24,7 @@ import { lerEnvelopeMeta } from "@/lib/channels/meta/envelope";
 import { parseMetaWebhook, verificationChallenge, verifyMetaSignature } from "@/lib/channels/meta/webhook";
 import { ingestMetaInbound } from "@/lib/channels/meta/ingest";
 import { metaSessionByWebhookToken } from "@/lib/channels/meta/session";
+import { passoDoStatusDeEntrega } from "@/lib/channels/meta/status-de-entrega";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -142,11 +143,15 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         .eq("name", e.templateName)
         .eq("language", e.templateLanguage);
     } else {
+      // Entregue/lida passam a valer, e só avançam — ver `passoDoStatusDeEntrega`.
+      const passo = passoDoStatusDeEntrega(e, now);
+      if (!passo) continue;
       await admin
         .from("messages")
-        .update({ status: e.status === "failed" ? "failed" : "sent", updated_at: now })
+        .update(passo.patch)
         .eq("organization_id", session.organizationId)
-        .eq("external_id", e.externalId);
+        .eq("external_id", e.externalId)
+        .in("status", passo.de);
     }
   }
 
