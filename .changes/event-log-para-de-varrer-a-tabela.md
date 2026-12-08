@@ -1,7 +1,7 @@
 ---
 impacto: nada_mudou
 secao: alterado
-titulo: O banco para de varrer a fila de eventos inteira a cada poucos segundos
+titulo: O banco para de varrer a fila de eventos inteira
 ---
 
 Medido numa instalação real, quase metade do tempo do banco ia para duas

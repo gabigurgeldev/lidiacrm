@@ -41,6 +41,10 @@ drop index if exists public.event_log_consumed_by_gin;
 -- (conversation_id, sent_at) obrigava a ler a conversa inteira para desempatar.
 create index if not exists idx_messages_conversa_sent_id
   on public.messages (conversation_id, sent_at desc, id desc);
+-- O novo cobre tudo o que o antigo cobria (mesmo prefixo): manter os dois é
+-- escrever duas vezes em cada INSERT da tabela mais quente. O TTFR das métricas
+-- (0037) passa a usar o novo — `tests/invariants/gov-8-metrics.test.ts`.
+drop index if exists public.idx_messages_conversation_sent;
 
 -- Última mensagem de cada contato (contato do agente, coordenador).
 create index if not exists idx_messages_org_contato_sent

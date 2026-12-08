@@ -48,8 +48,16 @@ const TITULO_DA_SECAO: Record<Secao, string> = {
  */
 export type FormaDaSecao = "tela" | "completa";
 
-/** Teto do resumo de um item, em bytes. Corta só em fim de LINHA (ver `item`). */
-export const LIMITE_DO_RESUMO = 240;
+/**
+ * Teto do resumo de um item, em bytes. Corta só em fim de LINHA (ver `item`).
+ *
+ * Era 240. Medido em 2026-12-08: com 176 fragmentos acumulados a seção da tela
+ * chegava a ~29.990 bytes contra o teto de 30.000 do `agent.sh` — todo PR novo
+ * com fragmento deixava o `verify` vermelho. 160 (≈ duas linhas) devolve ~2 KB
+ * de folga sem tocar no aviso de atenção, que segue inteiro; a explicação longa
+ * continua nas notas completas da versão.
+ */
+export const LIMITE_DO_RESUMO = 160;
 
 /**
  * O primeiro parágrafo, em linhas INTEIRAS, até `LIMITE_DO_RESUMO` bytes — a
