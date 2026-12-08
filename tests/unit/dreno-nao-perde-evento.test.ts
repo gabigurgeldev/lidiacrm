@@ -141,6 +141,21 @@ describe("drainEventLog — evento preso volta para a fila", () => {
     ).toBe(true);
   });
 
+  it("só reclama os tipos que ESTE dreno consome — o evento de outro dono não é roubado", async () => {
+    // `ai_agent.dispatch_requested` (agent-engine) e `conversation.routing_requested`
+    // (routing worker) têm reaper próprio. Sem o filtro, este dreno devolvia o
+    // evento do outro dono à fila no meio do trabalho dele.
+    dispatch.mockResolvedValue([{ consumer_key: "k", status: "ok" }]);
+    const { admin, chamadas } = dublarAdmin([]);
+
+    await drainEventLog(admin as never);
+
+    const reclamacao = chamadas.find((c) => c.op === "update" && c.payload?.status === "pending");
+    const filtroDeTipo = reclamacao?.filtros.find(([tipo, col]) => tipo === "in" && col === "event_type");
+    expect(filtroDeTipo, "reclamação sem filtro de tipo").toBeDefined();
+    expect(filtroDeTipo![2]).toEqual(["knowledge_source.updated"]);
+  });
+
   it("a reclamação acontece ANTES da seleção, senão o evento devolvido só rodaria no próximo tique", async () => {
     dispatch.mockResolvedValue([{ consumer_key: "k", status: "ok" }]);
     const { admin, chamadas } = dublarAdmin([]);

@@ -111,6 +111,17 @@ export const RETENCAO_INTEGRACOES_API_DIAS_PISO = 30;
 export const RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO = 90;
 export const RETENCAO_HISTORICO_AGENTE_DIAS_PISO = 30;
 
+/**
+ * Eventos terminais (`done`/`dead`) do event_log (migration 0257).
+ *
+ * Piso de 90 dias porque é a janela mais longa que uma tela lê do event_log
+ * (Uso de IA conta handoffs de até 90 dias). `pending` abandonado há mais de 30
+ * dias também sai — regra fixa no corpo da função. Sem knob de ambiente: o
+ * piso e o padrão moram em `fn_podar_event_log`.
+ */
+export const RETENCAO_EVENT_LOG_DIAS_PADRAO = 90;
+export const RETENCAO_EVENT_LOG_DIAS_PISO = 90;
+
 export interface RetencaoInterpretada {
   /** Dias a pedir ao banco. Nunca abaixo do piso, nunca `NaN`. */
   readonly dias: number;
