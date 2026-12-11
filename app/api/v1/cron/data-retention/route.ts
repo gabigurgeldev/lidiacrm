@@ -33,7 +33,11 @@
  *     recover-stuck-messages). Um cron diário que auditasse sempre seria mais
  *     uma fonte do problema que ele existe para resolver. A ÚNICA exceção é a
  *     rodada que FALHOU: sem ela, uma poda que parou de funcionar num clone
- *     ficaria idêntica, na trilha, a uma poda sem nada a fazer.
+ *     ficaria idêntica, na trilha, a uma poda sem nada a fazer;
+ *   - **não deixa uma poda derrubar as outras.** Cada função roda isolada; a que
+ *     falha entra em `falhas` e as seguintes rodam do mesmo jeito. Enquanto o
+ *     primeiro erro abortava a rodada, uma função que nunca funcionou impediu
+ *     TODAS as posteriores a ela de rodar, todo dia, por meses.
  *
  * O laço de retorno desta peça é a própria trilha. `retention.sweep_run` aparece
  * no painel de auditoria (o código vem de `AUDIT_ACTIONS`, então entra no filtro
@@ -111,37 +115,77 @@ export interface ResultadoDaRetencao {
   retencao_espelho_dias: number;
   /** Avisos de configuração — nunca ausentes em silêncio quando existem. */
   avisos: string[];
+  /** Podas que falharam nesta rodada. As demais rodaram mesmo assim. */
+  falhas: FalhaDePoda[];
 }
+
+export interface FalhaDePoda {
+  funcao: FuncaoDePoda;
+  erro: string;
+}
+
+/**
+ * O nome dos dois parâmetros de CADA função, como estão no banco.
+ *
+ * O PostgREST resolve RPC pelo NOME dos parâmetros, não pela posição: pedir
+ * `p_retencao_dias` a uma função que declara `p_dias` responde "Could not find
+ * the function", mesmo com a função lá. Foi assim que `fn_expurgar_nonces_de_oauth`
+ * — cujo comentário no SQL diz ter "assinatura idêntica às irmãs" — nunca rodou
+ * uma vez. `tests/unit/retencao-poda-em-lotes.test.ts` casa esta tabela com as
+ * assinaturas do `supabase/baseline.sql`.
+ */
+export const PARAMETROS_DA_PODA = {
+  fn_podar_fila_de_jobs: { dias: "p_retencao_dias", limite: "p_limite" },
+  fn_expurgar_auditoria_vencida: { dias: "p_retencao_dias", limite: "p_limite" },
+  fn_expurgar_espelho_da_agenda: { dias: "p_retencao_dias", limite: "p_limite" },
+  fn_expurgar_nonces_de_oauth: { dias: "p_dias", limite: "p_lote" },
+  fn_expurgar_integracoes_api: { dias: "p_retencao_dias", limite: "p_limite" },
+  fn_expurgar_historico_do_agente: { dias: "p_retencao_dias", limite: "p_limite" },
+  fn_podar_event_log: { dias: "p_retencao_dias", limite: "p_limite" },
+} as const;
+
+export type FuncaoDePoda = keyof typeof PARAMETROS_DA_PODA;
 
 /** Só a superfície que este cron usa — o teste injeta uma implementação. */
 export interface PodaDb {
   rpc(
-    nome: "fn_podar_fila_de_jobs" | "fn_expurgar_auditoria_vencida" | "fn_expurgar_espelho_da_agenda" | "fn_expurgar_nonces_de_oauth" | "fn_expurgar_integracoes_api" | "fn_expurgar_historico_do_agente" | "fn_podar_event_log",
-    args: { p_retencao_dias: number; p_limite: number },
+    nome: FuncaoDePoda,
+    args: Record<string, number>,
   ): Promise<{ data: number | null; error: { message: string } | null }>;
 }
 
+/**
+ * Nunca lança: devolve o `erro` junto do que JÁ apagou. Se o terceiro lote falha,
+ * os dois primeiros foram confirmados no banco e a trilha precisa contá-los.
+ */
 async function drenar(
   db: PodaDb,
-  nome: "fn_podar_fila_de_jobs" | "fn_expurgar_auditoria_vencida" | "fn_expurgar_espelho_da_agenda" | "fn_expurgar_nonces_de_oauth" | "fn_expurgar_integracoes_api" | "fn_expurgar_historico_do_agente" | "fn_podar_event_log",
+  nome: FuncaoDePoda,
   dias: number,
-): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
+): Promise<{ apagadas: number; lotes: number; temResto: boolean; erro: string | null }> {
+  const parametros = PARAMETROS_DA_PODA[nome];
   let apagadas = 0;
   let lotes = 0;
   for (let i = 0; i < MAX_LOTES; i += 1) {
-    const { data, error } = await db.rpc(nome, {
-      p_retencao_dias: dias,
-      p_limite: TAMANHO_DO_LOTE,
-    });
-    if (error) throw new Error(`${nome}: ${error.message}`);
-    const n = data ?? 0;
+    let n: number;
+    try {
+      const { data, error } = await db.rpc(nome, {
+        [parametros.dias]: dias,
+        [parametros.limite]: TAMANHO_DO_LOTE,
+      });
+      if (error) return { apagadas, lotes, temResto: false, erro: error.message };
+      n = data ?? 0;
+    } catch (err) {
+      const erro = err instanceof Error ? err.message : String(err);
+      return { apagadas, lotes, temResto: false, erro };
+    }
     lotes += 1;
     apagadas += n;
     // Lote incompleto = a ponta velha acabou. Encerra sem gastar mais uma ida
     // ao banco só para ouvir zero.
-    if (n < TAMANHO_DO_LOTE) return { apagadas, lotes, temResto: false };
+    if (n < TAMANHO_DO_LOTE) return { apagadas, lotes, temResto: false, erro: null };
   }
-  return { apagadas, lotes, temResto: true };
+  return { apagadas, lotes, temResto: true, erro: null };
 }
 
 /**
@@ -174,22 +218,29 @@ export async function podarHistorico(
     piso: RETENCAO_ESPELHO_AGENDA_DIAS_PISO,
   });
 
-  const jobs = await drenar(db, "fn_podar_fila_de_jobs", fila.dias);
-  const linhas = await drenar(db, "fn_expurgar_auditoria_vencida", auditoria.dias);
-  const eventos = await drenar(db, "fn_expurgar_espelho_da_agenda", espelho.dias);
+  const falhas: FalhaDePoda[] = [];
+  const podar = async (funcao: FuncaoDePoda, dias: number) => {
+    const r = await drenar(db, funcao, dias);
+    if (r.erro !== null) falhas.push({ funcao, erro: r.erro });
+    return r;
+  };
+
+  const jobs = await podar("fn_podar_fila_de_jobs", fila.dias);
+  const linhas = await podar("fn_expurgar_auditoria_vencida", auditoria.dias);
+  const eventos = await podar("fn_expurgar_espelho_da_agenda", espelho.dias);
   // Quarta poda: os nonces de OAuth já queimados. O `state` vale dez minutos,
   // então um dia é folga de duas ordens de grandeza — e sem esta linha a tabela
   // cresceria para sempre, uma linha por conexão tentada, num produto que se
   // instala e ninguém monitora.
-  const nonces = await drenar(db, "fn_expurgar_nonces_de_oauth", 1);
+  const nonces = await podar("fn_expurgar_nonces_de_oauth", 1);
   // Sem knob: padrão e piso moram no corpo de fn_expurgar_integracoes_api.
-  const integracoes = await drenar(db, "fn_expurgar_integracoes_api", RETENCAO_INTEGRACOES_API_DIAS_PADRAO);
+  const integracoes = await podar("fn_expurgar_integracoes_api", RETENCAO_INTEGRACOES_API_DIAS_PADRAO);
   // Sem knob, pela mesma razão: padrão e piso no corpo da função.
-  const historicoAgente = await drenar(db, "fn_expurgar_historico_do_agente", RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO);
+  const historicoAgente = await podar("fn_expurgar_historico_do_agente", RETENCAO_HISTORICO_AGENTE_DIAS_PADRAO);
   // Sétima: o event_log. Sem ela, evento de tipo sem consumidor ficava
   // `pending` para sempre e os terminais nunca saíam — a tabela mais escrita do
   // banco crescia sem teto. Padrão e piso no corpo da função.
-  const eventLog = await drenar(db, "fn_podar_event_log", RETENCAO_EVENT_LOG_DIAS_PADRAO);
+  const eventLog = await podar("fn_podar_event_log", RETENCAO_EVENT_LOG_DIAS_PADRAO);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -211,6 +262,7 @@ export async function podarHistorico(
     avisos: [fila.aviso, auditoria.aviso, espelho.aviso].filter(
       (a): a is string => a !== null,
     ),
+    falhas,
   };
 }
 
@@ -269,12 +321,8 @@ async function handle(req: NextRequest): Promise<Response> {
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     logger.error("[data-retention] poda falhou", { error: detail, requestId });
-    // A falha ENTRA na trilha, e é o único caso em que uma rodada que não apagou
-    // nada audita. É o laço de retorno desta peça: sem esta linha, uma poda que
-    // parou de funcionar — grants que não vieram no `update.sh` de um clone,
-    // função ausente — seria indistinguível de uma poda que não tinha nada a
-    // fazer, e o único sinal viveria num `logger.error` dentro do contêiner,
-    // atrás de um `curl` que manda tudo para /dev/null. Teto de 1 linha/dia.
+    // Aqui só cai o que impede a rodada inteira (client admin sem env). Falha de
+    // UMA poda não chega a este catch — ver `falhas`, abaixo.
     void audit({
       action: "retention.sweep_run",
       organizationId: null,
@@ -287,6 +335,32 @@ async function handle(req: NextRequest): Promise<Response> {
 
   for (const aviso of resultado.avisos) {
     logger.warn("[data-retention] configuração de retenção ajustada", { aviso, requestId });
+  }
+
+  // A falha ENTRA na trilha, com o que as outras podas apagaram na mesma rodada.
+  // É o laço de retorno desta peça: sem esta linha, uma poda que parou de
+  // funcionar — grants que não vieram no `update.sh` de um clone, função ausente
+  // — seria indistinguível de uma poda que não tinha nada a fazer. Teto de 1
+  // linha/dia. E responde 500: o `curl -f` do cron só enxerga o status.
+  if (resultado.falhas.length > 0) {
+    const erro = resultado.falhas.map((f) => `${f.funcao}: ${f.erro}`).join(" | ");
+    logger.error("[data-retention] poda falhou", { error: erro, requestId });
+    void audit({
+      action: "retention.sweep_run",
+      organizationId: null,
+      bypassedRls: true,
+      metadata: {
+        ...resultado,
+        falhas: resultado.falhas.map((f) => ({ funcao: f.funcao, erro: f.erro.slice(0, 300) })),
+        falhou: true,
+        erro: erro.slice(0, 300),
+      },
+      requestId,
+    });
+    return fail("internal_error", "Failed to prune history.", 500, {
+      requestId,
+      details: { falhas: resultado.falhas.map((f) => f.funcao) },
+    });
   }
 
   // Ver o cabeçalho: rodada que não apagou nada não é mutação. E rodada que

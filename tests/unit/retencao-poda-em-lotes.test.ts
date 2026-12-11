@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GET,
   MAX_LOTES,
+  PARAMETROS_DA_PODA,
   type PodaDb,
   TAMANHO_DO_LOTE,
   houveEfeito,
@@ -35,8 +36,12 @@ let respostaRpc: { data: number | null; error: { message: string } | null } = {
   data: 0,
   error: null,
 };
+/** Resposta por função, quando o caso precisa que UMA falhe e as outras não. */
+let respostaPorFuncao: Record<string, typeof respostaRpc> = {};
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ rpc: async () => respostaRpc }),
+  createAdminClient: () => ({
+    rpc: async (nome: string) => respostaPorFuncao[nome] ?? respostaRpc,
+  }),
 }));
 
 /**
@@ -67,7 +72,8 @@ function bancoQueDevolve(sequencias: {
   const restante = { fila: [...sequencias.fila], auditoria: [...sequencias.auditoria] };
   const db: PodaDb = {
     async rpc(nome, args) {
-      chamadas.push({ nome, dias: args.p_retencao_dias, limite: args.p_limite });
+      const p = PARAMETROS_DA_PODA[nome];
+      chamadas.push({ nome, dias: args[p.dias] ?? NaN, limite: args[p.limite] ?? NaN });
       const balde = nome === "fn_podar_fila_de_jobs" ? restante.fila : restante.auditoria;
       return { data: balde.shift() ?? 0, error: null };
     },
@@ -163,13 +169,71 @@ describe("podarHistorico — o laço de lotes", () => {
     expect(r.avisos).toHaveLength(2);
   });
 
-  it("erro do banco sobe — a poda não engole falha em silêncio", async () => {
+  it("uma poda que falha não derruba as seguintes, e a falha é devolvida", async () => {
+    // O defeito medido: a quarta função falhava todo dia e o `throw` impedia a
+    // quinta, a sexta e a sétima de rodar — a do event_log nunca rodou.
+    const chamadas: string[] = [];
     const db: PodaDb = {
-      async rpc() {
-        return { data: null, error: { message: "permission denied for table api_audit_log" } };
+      async rpc(nome) {
+        chamadas.push(nome);
+        if (nome === "fn_expurgar_nonces_de_oauth") {
+          return { data: null, error: { message: "Could not find the function" } };
+        }
+        return { data: 3, error: null };
       },
     };
-    await expect(podarHistorico(db, {})).rejects.toThrow(/permission denied/);
+    const r = await podarHistorico(db, {});
+    expect(chamadas).toEqual(Object.keys(PARAMETROS_DA_PODA));
+    expect(r.event_log_apagado).toBe(3);
+    expect(r.falhas).toEqual([
+      { funcao: "fn_expurgar_nonces_de_oauth", erro: "Could not find the function" },
+    ]);
+  });
+
+  it("exceção do cliente vira falha daquela poda, não da rodada", async () => {
+    const db: PodaDb = {
+      async rpc(nome) {
+        if (nome === "fn_podar_fila_de_jobs") throw new Error("fetch failed");
+        return { data: 1, error: null };
+      },
+    };
+    const r = await podarHistorico(db, {});
+    expect(r.falhas).toEqual([{ funcao: "fn_podar_fila_de_jobs", erro: "fetch failed" }]);
+    expect(r.event_log_apagado).toBe(1);
+  });
+
+  it("falha no meio do laço preserva a conta dos lotes já apagados", async () => {
+    let i = 0;
+    const db: PodaDb = {
+      async rpc(nome) {
+        if (nome !== "fn_podar_event_log") return { data: 0, error: null };
+        i += 1;
+        return i === 1
+          ? { data: TAMANHO_DO_LOTE, error: null }
+          : { data: null, error: { message: "statement timeout" } };
+      },
+    };
+    const r = await podarHistorico(db, {});
+    expect(r.event_log_apagado).toBe(TAMANHO_DO_LOTE);
+    expect(r.falhas).toHaveLength(1);
+  });
+});
+
+describe("os parâmetros pedidos são os que a função declara no banco", () => {
+  // O PostgREST casa RPC pelo NOME do parâmetro. Um dublê de `rpc` aceita
+  // qualquer nome, e por isso todos os casos acima ficavam verdes com a poda de
+  // nonces quebrada. A fonte aqui é o SQL que a instalação aplica.
+  it.each(Object.entries(PARAMETROS_DA_PODA))("%s", async (nome, parametros) => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const sql = readFileSync(join(__dirname, "..", "..", "supabase", "baseline.sql"), "utf8");
+    // A ÚLTIMA definição vence: o baseline é reaplicado de cima para baixo.
+    const assinatura = [
+      ...sql.matchAll(new RegExp(`function public\\.${nome}\\(([^)]*)\\)\\s*returns`, "gi")),
+    ].at(-1)?.[1];
+    if (!assinatura) throw new Error(`INSTRUMENTO: não achei a assinatura de ${nome}`);
+    const declarados = assinatura.split(",").map((p) => p.trim().split(/\s+/)[0]);
+    expect(declarados).toEqual([parametros.dias, parametros.limite]);
   });
 });
 
@@ -196,6 +260,7 @@ describe("houveEfeito — as duas direções", () => {
     retencao_auditoria_dias: RETENCAO_AUDITORIA_DIAS_PADRAO,
     retencao_espelho_dias: RETENCAO_ESPELHO_AGENDA_DIAS_PADRAO,
     avisos: [] as string[],
+    falhas: [],
   };
 
   it("rodada que não apagou nada NÃO ocupa linha de auditoria", () => {
@@ -281,6 +346,7 @@ describe("o handler HTTP — a falha entra na trilha, o vazio não", () => {
 
   beforeEach(() => {
     auditou.mockClear();
+    respostaPorFuncao = {};
   });
 
   it("rodada que não apagou nada responde 200 e NÃO audita", async () => {
@@ -315,6 +381,24 @@ describe("o handler HTTP — a falha entra na trilha, o vazio não", () => {
     expect(auditou.mock.calls[0]?.[0]).toMatchObject({
       action: "retention.sweep_run",
       metadata: { falhou: true },
+    });
+  });
+
+  it("falha de UMA poda: 500, e a trilha traz a falha E o que as outras apagaram", async () => {
+    respostaRpc = { data: 7, error: null };
+    respostaPorFuncao = {
+      fn_expurgar_nonces_de_oauth: { data: null, error: { message: "sem grant" } },
+    };
+    const resposta = await GET(requisicaoAutorizada());
+    expect(resposta.status).toBe(500);
+    expect(auditou).toHaveBeenCalledTimes(1);
+    expect(auditou.mock.calls[0]?.[0]).toMatchObject({
+      action: "retention.sweep_run",
+      metadata: {
+        falhou: true,
+        erro: "fn_expurgar_nonces_de_oauth: sem grant",
+        event_log_apagado: 7,
+      },
     });
   });
 });
