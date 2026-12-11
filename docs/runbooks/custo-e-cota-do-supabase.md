@@ -110,6 +110,10 @@ significa que o teto por invocação foi atingido e sobrou trabalho para a rodad
 seguinte** — normal na primeira poda de uma instalação antiga, e nada a fazer
 além de esperar (ou disparar o `curl` acima algumas vezes).
 
+Linha com `"falhou": true` quer dizer que uma ou mais podas deram erro; o campo
+`falhas` diz quais. As demais rodaram na mesma rodada e as contagens delas estão
+na mesma linha.
+
 ### 4.2. As duas alavancas, e o que cada uma custa
 
 Ambas são opcionais e vivem no `.env`; os defaults funcionam sem editar nada.
