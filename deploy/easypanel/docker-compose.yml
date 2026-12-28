@@ -104,7 +104,11 @@ services:
     networks: [internal, supabase]
 
   waha:
-    mem_limit: 1280m
+    # 2 GB, e não mais 1280m: em 2026-12-28, ao receber 34 h de mensagens de uma
+    # vez, o WAHA bateu no teto antigo duas vezes em 70 min e o kernel o matou.
+    # Cada morte derruba todas as sessões e recomeça a sincronização do zero. Em
+    # regime ele fica em ~750 MB; a folga é para a volta de uma queda.
+    mem_limit: 2048m
     # 2026.11.1, e não mais 2026.7.2: o motor da 2026.7.2 (Baileys 7.0.0-rc14)
     # não confirmava o `<status>` que o WhatsApp passou a mandar solto com os
     # Status dos contatos. Sem confirmação, o WhatsApp derruba a sessão a cada
@@ -150,6 +154,9 @@ services:
       WHATSAPP_HOOK_RETRIES_POLICY: ${WAHA_HOOK_RETRIES_POLICY:-exponential}
       WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: ${WAHA_HOOK_RETRIES_DELAY_SECONDS:-5}
       WHATSAPP_HOOK_RETRIES_ATTEMPTS: ${WAHA_HOOK_RETRIES_ATTEMPTS:-11}
+      # Mídia recebida fica 6 h no WAHA (o padrão da imagem é 180 s). Quem a copia
+      # para o Storage é a fila: atrasou mais que isto, é 404 e o arquivo se perde.
+      WHATSAPP_FILES_LIFETIME: "${WHATSAPP_FILES_LIFETIME:-21600}"
       WHATSAPP_DEFAULT_ENGINE: ${WHATSAPP_DEFAULT_ENGINE:-NOWEB}
       WAHA_DASHBOARD_ENABLED: "false"
       WHATSAPP_RESTART_ALL_SESSIONS: "${WHATSAPP_RESTART_ALL_SESSIONS:-True}"
