@@ -234,6 +234,16 @@ services:
       WHATSAPP_HOOK_RETRIES_POLICY: ${WAHA_HOOK_RETRIES_POLICY:-exponential}
       WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: ${WAHA_HOOK_RETRIES_DELAY_SECONDS:-5}
       WHATSAPP_HOOK_RETRIES_ATTEMPTS: ${WAHA_HOOK_RETRIES_ATTEMPTS:-11}
+      # Por quanto tempo o WAHA guarda a mídia recebida, em segundos (6 h).
+      #
+      # O webhook traz só o ENDEREÇO do arquivo; quem o copia para o Storage é o
+      # `media-persist-worker`, pela fila. O padrão do WAHA é 180 s: qualquer fila
+      # atrasada mais que isso acha 404, e áudio, foto e comprovante do cliente se
+      # perdem com a mensagem já na tela. Medido em 2026-12-28, numa VPS que voltou
+      # de 34 h desligada: 1.417 downloads com `waha_media_404`. A janela acompanha
+      # a de reentrega do webhook logo acima. O WAHA apaga sozinho o que vence,
+      # inclusive depois de reiniciar.
+      WHATSAPP_FILES_LIFETIME: "${WHATSAPP_FILES_LIFETIME:-21600}"
       # WAHA lê WHATSAPP_DEFAULT_ENGINE (NÃO WAHA_DEFAULT_ENGINE — o nome errado
       # fazia cair no default WEBJS, engine com browser que trava/corrompe a sessão
       # quando o WhatsApp Web atualiza; NOWEB é websocket direto, estável e leve).
