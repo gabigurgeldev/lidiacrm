@@ -5,7 +5,7 @@ import { houveEfeito as lembreteTeveEfeito, rodarLembretes } from "@/lib/agenda/
 import { portasDoLembrete } from "@/lib/agenda/lembrete/supabase";
 import { houveEfeito, rodarTiqueDeDisparo } from "@/lib/bulk-send/motor";
 import { idsDoContatoEGemeos } from "@/lib/channels/contato-por-telefone";
-import { drainEventLog } from "@/lib/event-log/drain";
+import { drenarCompartilhado } from "@/lib/event-log/drain-compartilhado";
 import { ensureHandlersRegistered } from "@/lib/event-log/register-handlers";
 import { createSupabaseFollowupGateDb } from "@/lib/followup/agent-followup-gate";
 import { inboundEhDestaPergunta } from "@/lib/followup/aplicar-inbound";
@@ -108,7 +108,7 @@ export async function executarTickDoRelogio(): Promise<{
 
   await uma("event-log-drain", async () => {
     ensureHandlersRegistered();
-    const summary = await drainEventLog(admin);
+    const summary = await drenarCompartilhado(admin);
     if (summary.done > 0 || summary.failed > 0 || summary.dead > 0) mexeu = true;
     return summary;
   });

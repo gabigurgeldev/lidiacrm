@@ -9,7 +9,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { drainEventLog } from "@/lib/event-log/drain";
+import { drenarCompartilhado } from "@/lib/event-log/drain-compartilhado";
 import { ensureHandlersRegistered } from "@/lib/event-log/register-handlers";
 import { idsDoContatoEGemeos } from "@/lib/channels/contato-por-telefone";
 import { aplicarTextoNosFollowups } from "@/lib/followup/aplicar-inbound";
@@ -36,6 +36,27 @@ export type ContatoDoPipeline = {
   organizationId: string;
   contactId: string;
 };
+
+/**
+ * Quanto um webhook espera pelo dreno compartilhado antes de seguir sem ele.
+ *
+ * O dreno continua; só a espera acaba. Sem teto há impasse: uma automação que
+ * chama por HTTP a captação da própria instalação roda DENTRO de um dreno, e a
+ * captação esperaria a rodada seguinte — que só começa quando aquela terminar.
+ */
+export const TETO_DE_ESPERA_DO_DRENO_MS = 8_000;
+
+async function comTeto<T>(trabalho: Promise<T>, ms: number): Promise<T | null> {
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const teto = new Promise<null>((resolve) => {
+    relogio = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    return await Promise.race([trabalho, teto]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
 
 function tickDepsDe(admin: SupabaseClient): TickDeps {
   return {
@@ -151,8 +172,8 @@ export async function acelerarPipelineDeEventos(
     }
     ensureHandlersRegistered();
     try {
-      const drain = await drainEventLog(admin);
-      logger.info("[dev.pipeline] event-log-drain", { ...drain });
+      const drain = await comTeto(drenarCompartilhado(admin), TETO_DE_ESPERA_DO_DRENO_MS);
+      if (drain) logger.info("[dev.pipeline] event-log-drain", { ...drain });
     } catch (err) {
       logger.warn("[dev.pipeline] drain falhou; tick do follow-up segue", {
         error: err instanceof Error ? err.message : String(err),

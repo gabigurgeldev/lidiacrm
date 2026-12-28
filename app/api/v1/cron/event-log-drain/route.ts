@@ -17,7 +17,7 @@ import type { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api/wrappers";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { drainEventLog } from "@/lib/event-log/drain";
+import { drenarCompartilhado } from "@/lib/event-log/drain-compartilhado";
 import { ensureHandlersRegistered } from "@/lib/event-log/register-handlers";
 import { logger } from "@/lib/logger";
 import { segredoAceito } from "@/lib/seguranca/comparar-segredo";
@@ -44,7 +44,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
   ensureHandlersRegistered();
   try {
-    const summary = await drainEventLog(createAdminClient());
+    const summary = await drenarCompartilhado(createAdminClient());
     return ok(summary, { requestId });
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);

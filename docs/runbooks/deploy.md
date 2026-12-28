@@ -193,6 +193,31 @@ docker exec lidiacrm_supabase-kong-1 getent hosts realtime-dev.supabase-realtime
 Um "Implantar" do projeto supabase no EasyPanel pode regravar o compose e
 apagar o alias — o vigia avisa em ~3 min se isso acontecer.
 
+### CPU a 100% depois de a VPS voltar de uma queda longa
+
+O WhatsApp entrega de uma vez tudo o que ficou acumulado. Alguns minutos de CPU
+alta são a fila sendo digerida, e reiniciar contêiner nesse momento **piora**: o
+WAHA ressincroniza tudo do começo. Antes de mexer, veja se a fila está andando —
+rode duas vezes, com um minuto de intervalo:
+
+```bash
+docker exec -i <contêiner do Postgres> psql -U postgres -c "select event_type, count(*), min(created_at)
+  from event_log where status='pending' and event_type in ('message.received','media.persist_requested')
+  group by 1;"
+```
+
+Caindo: espere. Parada, com CPU cheia: conte os drenos por minuto. Cada um faz um
+`PATCH event_log?status=eq.processing`, e o normal é menos de 15 por minuto (app e
+worker somados):
+
+```bash
+docker logs --since 5m <contêiner do kong> 2>&1 | grep 'PATCH /rest/v1/event_log?status=eq.processing' \
+  | grep -oE '[0-9]{4}(:[0-9]{2}){2}' | uniq -c
+```
+
+Dezenas por minuto é dreno empilhado — o defeito de 2026-12-28, corrigido por
+`lib/event-log/drain-compartilhado.ts`. Confira se a versão no ar o contém.
+
 ### Tudo lento, login dizendo "senha incorreta", Sair com tela de erro
 
 Sintoma: o CRM inteiro lento, o Inbox demora para enviar, o login recusa senha
